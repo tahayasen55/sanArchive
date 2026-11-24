@@ -1,0 +1,22 @@
+@import './base.css';
+
+/* Ensure the root element takes full height */
+#root {
+  height: 100vh;
+  width: 100vw;
+}
+
+*{
+  font-family: 'Rabar' !important;
+
+}
+html {
+  direction: rtl;
+  font-family: 'Rabar' !important;
+}
+@font-face {
+  font-family: 'Rabar';
+  src: url('./font/Rabar_021.woff') format('woff');
+  font-weight: normal;
+  font-style: normal;
+}

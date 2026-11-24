@@ -1,0 +1,70 @@
+# Every push to "main" builds a new version. Installed apps update from it automatically.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', '.vscode/**', '.impeccable/**']
+  workflow_dispatch:
+
+# One release at a time
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stop if a database is in the repository
+        run: |
+          if git ls-files | grep -iE '\.db($|-)'; then
+            echo "A database file is tracked by git. Remove it first."; exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Set the version
+        run: |
+          VERSION="1.1.${{ github.run_number }}"
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
+
+      - name: Stop if a database is inside the installer
+        run: |
+          npx asar list dist/win-unpacked/resources/app.asar > asar.txt
+          test -s asar.txt
+          if grep -iE '[.]db($|-)' asar.txt; then
+            echo "A database file is inside the app."; exit 1
+          fi
+
+      # Opens the built app, saves a purchase, restarts and checks nothing is lost.
+      # If this fails, nothing is sent to the clients.
+      - name: Check that the app starts and keeps its data
+        run: node scripts/smoke-test.mjs "dist/win-unpacked/Gold Silver Archive.exe"
+
+      - name: Publish the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" \
+            "dist/GoldSilverArchive-$VERSION-setup.exe" \
+            "dist/GoldSilverArchive-$VERSION-setup.exe.blockmap" \
+            dist/latest.yml \
+            --target "$GITHUB_SHA" --title "v$VERSION" --notes "Automatic release" --latest

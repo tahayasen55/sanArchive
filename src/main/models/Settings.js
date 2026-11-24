@@ -59,6 +59,9 @@ export function initSettingsTable() {
   if (!columns.includes('headlineOne')) db.exec("ALTER TABLE settings ADD COLUMN headlineOne TEXT DEFAULT ''")
   if (!columns.includes('headlineTwo')) db.exec("ALTER TABLE settings ADD COLUMN headlineTwo TEXT DEFAULT ''")
 
+  // Names of the form fields the shop does not use (see renderer utils/fields.js)
+  if (!columns.includes('hiddenFields')) db.exec("ALTER TABLE settings ADD COLUMN hiddenFields TEXT DEFAULT '[]'")
+
   if (!columns.includes('policyText1')) db.exec("ALTER TABLE settings ADD COLUMN policyText1 TEXT DEFAULT ''")
   if (!columns.includes('policyText2')) db.exec("ALTER TABLE settings ADD COLUMN policyText2 TEXT DEFAULT ''")
   if (!columns.includes('policyText3')) db.exec("ALTER TABLE settings ADD COLUMN policyText3 TEXT DEFAULT ''")
@@ -117,6 +120,26 @@ function insertDefaultSettings() {
   console.log('Settings inserted from backup.')
 }
 
+const parseList = (text) => {
+  try {
+    const list = JSON.parse(text || '[]')
+    return Array.isArray(list) ? list.filter((v) => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Which fields are hidden and the currency of a new purchase. Saved apart from the shop information. */
+export function updateFormSettings({ hiddenFields, defaultCurrency }) {
+  db.prepare(
+    'UPDATE settings SET hiddenFields = ?, defaultCurrency = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = 1'
+  ).run(
+    JSON.stringify(Array.isArray(hiddenFields) ? [...new Set(hiddenFields.map(String))] : []),
+    defaultCurrency === 'USD' ? 'USD' : 'IQD'
+  )
+  return getSettings()
+}
+
 // 2. Operations
 export function getSettings() {
   const stmt = db.prepare('SELECT * FROM settings WHERE id = 1')
@@ -125,6 +148,7 @@ export function getSettings() {
   if (result) {
     return {
       ...result,
+      hiddenFields: parseList(result.hiddenFields),
       headlineOne: result.headlineOne || '',
       headlineTwo: result.headlineTwo || '',
       socialMedia: result.socialMedia ? JSON.parse(result.socialMedia) : {},
@@ -141,7 +165,7 @@ export function getSettings() {
 export function updateSettings(data) {
   const { 
     companyName, address, headlineOne, headlineTwo, note, phone1, phone2, logo, socialMedia,
-    defaultCurrency, currencyExchangeRate, defaultLanguage, printers,
+    currencyExchangeRate, defaultLanguage, printers,
     policyText1, policyText2, policyText3, policyText4
   } = data
   
@@ -156,7 +180,6 @@ export function updateSettings(data) {
         phone2 = @phone2,
         logo = @logo,
         socialMedia = @socialMedia,
-        defaultCurrency = @defaultCurrency,
         currencyExchangeRate = @currencyExchangeRate,
         defaultLanguage = @defaultLanguage,
         printers = @printers,
@@ -178,7 +201,6 @@ export function updateSettings(data) {
     phone2: phone2 || '',
     logo: logo || '',
     socialMedia: JSON.stringify(socialMedia || {}),
-    defaultCurrency: defaultCurrency || 'IQD',
     currencyExchangeRate: currencyExchangeRate || 1500,
     defaultLanguage: defaultLanguage || 'ckb',
     printers: JSON.stringify(printers || []),

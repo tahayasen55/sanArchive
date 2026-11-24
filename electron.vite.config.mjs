@@ -4,7 +4,16 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()]
+    plugins: [externalizeDepsPlugin()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/main/index.js'),
+          // Runs in its own process (see src/main/fingerprint.js)
+          fingerprintWorker: resolve('src/main/fingerprintWorker.js')
+        }
+      }
+    }
   },
   preload: {
     plugins: [externalizeDepsPlugin()]

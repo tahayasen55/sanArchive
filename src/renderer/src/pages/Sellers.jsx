@@ -1,13 +1,16 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   Users, Search, Plus, Edit, Trash2, ChevronLeft, ChevronRight, X, Save, User,
-  ShoppingBag, Camera, IdCard, Fingerprint, History, RefreshCw
+  ShoppingBag, Camera, IdCard, History, RefreshCw
 } from 'lucide-react'
 import ImageField from '../components/images/ImageField'
+import FingerprintField from '../components/images/FingerprintField'
 import ImageViewer from '../components/images/ImageViewer'
 import PhoneList from '../components/PhoneList'
 import { appAlert, appConfirm } from '../components/DialogHost'
-import { imgSrc, errMsg, fmtDate, fmtWeight, fmtMoney } from '../utils/helpers'
+import { useFields } from '../context/FieldsContext'
+import { SELLER_PHOTOS } from '../utils/fields'
+import { imgSrc, toLatin, errMsg, fmtDate, fmtWeight, fmtMoney } from '../utils/helpers'
 
 const emptySeller = () => ({
   id: null,
@@ -24,6 +27,8 @@ const emptySeller = () => ({
 })
 
 export default function Sellers({ onEdit, isActive }) {
+  const { show } = useFields()
+  const photoKeys = SELLER_PHOTOS.map((p) => p.key).filter((k) => show(`seller.${k}`))
   const [sellers, setSellers] = useState([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -45,7 +50,7 @@ export default function Sellers({ onEdit, isActive }) {
   const fetchSellers = useCallback(async () => {
     setLoading(true)
     try {
-      const r = await window.api.getSellers({ page: pagination.page, pageSize: 12, search: debounced })
+      const r = await window.api.getSellers({ page: pagination.page, pageSize: 12, search: toLatin(debounced) })
       setSellers(r.sellers || [])
       setPagination((p) => ({ ...p, total: r.total, totalPages: r.totalPages }))
     } catch (e) {
@@ -111,18 +116,20 @@ export default function Sellers({ onEdit, isActive }) {
               <div key={s.id} className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col gap-3">
                 <div className="flex items-start gap-3">
                   <button
-                    onClick={() => s.personPhoto && setViewer([s.personPhoto, s.idFront, s.idBack, s.fingerprint].filter(Boolean))}
+                    onClick={() => show('seller.personPhoto') && s.personPhoto && setViewer(photoKeys.map((k) => s[k]).filter(Boolean))}
                     className="w-16 h-16 rounded-full bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center border"
                   >
-                    {s.personPhoto ? <img src={imgSrc(s.personPhoto)} className="w-full h-full object-cover" /> : <User className="text-gray-300" size={28} />}
+                    {show('seller.personPhoto') && s.personPhoto ? <img src={imgSrc(s.personPhoto)} className="w-full h-full object-cover" /> : <User className="text-gray-300" size={28} />}
                   </button>
                   <div className="flex-1 min-w-0">
                     <div className="font-black text-gray-900 text-lg truncate">{s.fullName}</div>
-                    <div className="text-sm text-gray-600 font-mono truncate" dir="ltr" style={{ textAlign: 'right' }}>
-                      {(s.phones || []).join(' , ') || '-'}
-                    </div>
-                    {s.idNumber && <div className="text-xs text-gray-500 font-bold">ناسنامە: <span className="font-mono">{s.idNumber}</span></div>}
-                    {s.address && <div className="text-xs text-gray-500 truncate">{s.address}</div>}
+                    {show('seller.phones') && (
+                      <div className="text-sm text-gray-600 font-mono truncate" dir="ltr" style={{ textAlign: 'right' }}>
+                        {(s.phones || []).join(' , ') || '-'}
+                      </div>
+                    )}
+                    {show('seller.idNumber') && s.idNumber && <div className="text-xs text-gray-500 font-bold">ناسنامە: <span className="font-mono">{s.idNumber}</span></div>}
+                    {show('seller.address') && s.address && <div className="text-xs text-gray-500 truncate">{s.address}</div>}
                   </div>
                   <span className={`text-xs font-black px-2 py-1 rounded-full shrink-0 ${s.purchaseCount ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'}`}>
                     {s.purchaseCount || 0} کڕین
@@ -134,7 +141,7 @@ export default function Sellers({ onEdit, isActive }) {
                     ['idFront', 'ناسنامە پێشەوە'],
                     ['idBack', 'ناسنامە دواوە'],
                     ['fingerprint', 'پەنجەمۆر']
-                  ].map(([k, label]) => (
+                  ].filter(([k]) => photoKeys.includes(k)).map(([k, label]) => (
                     <button
                       key={k}
                       onClick={() => s[k] && setViewer([s[k]])}
@@ -197,6 +204,7 @@ export default function Sellers({ onEdit, isActive }) {
 }
 
 function SellerModal({ seller, onClose, onSaved }) {
+  const { show } = useFields()
   const [form, setForm] = useState(seller)
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }))
@@ -231,21 +239,21 @@ function SellerModal({ seller, onClose, onSaved }) {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 content-start">
               <Field label="ناوی تەواو *" value={form.fullName} onChange={(v) => set('fullName', v)} />
-              <Field label="ژمارەی ناسنامە / کارت" value={form.idNumber} onChange={(v) => set('idNumber', v)} dir="ltr" />
-              <Field label="ناونیشان" value={form.address} onChange={(v) => set('address', v)} />
-              <Field label="پیشە" value={form.job} onChange={(v) => set('job', v)} />
-              <div className="md:col-span-2">
+              {show('seller.idNumber') && <Field label="ژمارەی ناسنامە / کارت" value={form.idNumber} onChange={(v) => set('idNumber', toLatin(v))} dir="ltr" />}
+              {show('seller.address') && <Field label="ناونیشان" value={form.address} onChange={(v) => set('address', v)} />}
+              {show('seller.job') && <Field label="پیشە" value={form.job} onChange={(v) => set('job', v)} />}
+              {show('seller.note') && <div className="md:col-span-2">
                 <label className="block text-base font-black text-gray-900 mb-1">تێبینی</label>
                 <textarea value={form.note || ''} onChange={(e) => set('note', e.target.value)} rows={2} className="w-full p-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
-              </div>
+              </div>}
             </div>
-            <PhoneList phones={form.phones} onChange={(v) => set('phones', v)} />
+            {show('seller.phones') && <PhoneList phones={form.phones} onChange={(v) => set('phones', v)} />}
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-dashed">
-            <ImageField label="وێنەی فرۆشیار" icon={Camera} value={form.personPhoto} onChange={(v) => set('personPhoto', v)} />
-            <ImageField label="ناسنامە (پێشەوە)" icon={IdCard} value={form.idFront} onChange={(v) => set('idFront', v)} />
-            <ImageField label="ناسنامە (دواوە)" icon={IdCard} value={form.idBack} onChange={(v) => set('idBack', v)} />
-            <ImageField label="پەنجەمۆر" icon={Fingerprint} value={form.fingerprint} onChange={(v) => set('fingerprint', v)} />
+            {show('seller.personPhoto') && <ImageField label="وێنەی فرۆشیار" icon={Camera} value={form.personPhoto} onChange={(v) => set('personPhoto', v)} />}
+            {show('seller.idFront') && <ImageField label="ناسنامە (پێشەوە)" icon={IdCard} value={form.idFront} onChange={(v) => set('idFront', v)} />}
+            {show('seller.idBack') && <ImageField label="ناسنامە (دواوە)" icon={IdCard} value={form.idBack} onChange={(v) => set('idBack', v)} />}
+            {show('seller.fingerprint') && <FingerprintField active label="پەنجەمۆر" value={form.fingerprint} onChange={(v) => set('fingerprint', v)} />}
           </div>
         </div>
         <div className="p-4 border-t bg-gray-50 flex justify-end gap-2">
@@ -262,6 +270,7 @@ function SellerModal({ seller, onClose, onSaved }) {
 }
 
 function HistoryModal({ seller, onClose, onOpen }) {
+  const { show } = useFields()
   const [rows, setRows] = useState(null)
 
   useEffect(() => {
@@ -299,7 +308,7 @@ function HistoryModal({ seller, onClose, onOpen }) {
                   <th className="p-3">پارچەکان</th>
                   <th className="p-3">ئاڵتوون</th>
                   <th className="p-3">زیو</th>
-                  <th className="p-3">بڕی پارە</th>
+                  {show('item.total') && <th className="p-3">بڕی پارە</th>}
                   <th className="p-3"></th>
                 </tr>
               </thead>
@@ -311,7 +320,7 @@ function HistoryModal({ seller, onClose, onOpen }) {
                     <td className="p-3">{r.itemCount}</td>
                     <td className="p-3 text-amber-700">{fmtWeight(r.totalGoldWeight)}</td>
                     <td className="p-3 text-slate-600">{fmtWeight(r.totalSilverWeight)}</td>
-                    <td className="p-3 text-green-700">{fmtMoney(r.totalAmount, r.currency)}</td>
+                    {show('item.total') && <td className="p-3 text-green-700">{fmtMoney(r.totalAmount, r.currency)}</td>}
                     <td className="p-3">
                       <button onClick={() => onOpen(r)} className="px-3 py-1 bg-blue-100 text-blue-700 rounded-lg text-xs hover:bg-blue-600 hover:text-white">
                         کردنەوە

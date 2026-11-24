@@ -3,7 +3,6 @@ export const translations = {
     'nav.dashboard': 'کڕینەکان',
     'nav.new-purchase': 'کڕینی ئاڵتوون / زیو',
     'nav.sellers': 'فرۆشیاران',
-    'nav.expenses': 'خەرجییەکان',
     'nav.system-settings': 'ڕێکخستنەکان',
     // Navigation
     
@@ -43,13 +42,6 @@ export const translations = {
     'users.add_new': 'زیادکردنی بەکارهێنەر',
     
     
-    // Expenses Page
-    'expenses.title': 'خەرجییەکان',
-    'expenses.amount': 'بڕ',
-    'expenses.type': 'جۆر',
-    'expenses.date': 'بەروار',
-    'expenses.note': 'تێبینی',
-    'expenses.spender': 'خەرجکار',
 
     
 
@@ -95,7 +87,6 @@ export const translations = {
     'nav.dashboard': 'عمليات الشراء',
     'nav.new-purchase': 'شراء ذهب / فضة',
     'nav.sellers': 'البائعين',
-    'nav.expenses': 'المصروفات',
     'nav.system-settings': 'الإعدادات',
     // Navigation
     // General Actions
@@ -134,13 +125,6 @@ export const translations = {
 
 
 
-    // Expenses
-    'expenses.title': 'المصروفات',
-    'expenses.amount': 'المبلغ',
-    'expenses.type': 'النوع',
-    'expenses.date': 'التاريخ',
-    'expenses.note': 'ملاحظة',
-    'expenses.spender': 'المسؤول',
 
     
 
@@ -186,7 +170,6 @@ export const translations = {
     'nav.dashboard': 'Purchases',
     'nav.new-purchase': 'Buy Gold / Silver',
     'nav.sellers': 'Sellers',
-    'nav.expenses': 'Expenses',
     'nav.system-settings': 'Settings',
     // Navigation
 
@@ -226,13 +209,6 @@ export const translations = {
 
 
 
-    // Expenses
-    'expenses.title': 'Expenses',
-    'expenses.amount': 'Amount',
-    'expenses.type': 'Category',
-    'expenses.date': 'Date',
-    'expenses.note': 'Note',
-    'expenses.spender': 'Spender',
 
 
 

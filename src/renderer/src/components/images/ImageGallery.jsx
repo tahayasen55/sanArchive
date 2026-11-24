@@ -6,12 +6,13 @@ import { appAlert, appConfirm } from '../DialogHost'
 import ImageViewer from './ImageViewer'
 
 /** Many pictures for one gold / silver item. */
-export default function ImageGallery({ images = [], onChange, max = 12 }) {
+export default function ImageGallery({ images = [], onChange, max = 12, compact }) {
   const inputRef = useRef(null)
   const [showCamera, setShowCamera] = useState(false)
   const [viewIndex, setViewIndex] = useState(null)
   const [dragging, setDragging] = useState(false)
   const list = images.filter(Boolean)
+  const size = compact ? 'w-13 h-13' : 'w-20 h-20'
 
   const addFiles = async (files) => {
     const arr = [...(files || [])].filter((f) => f.type?.startsWith('image/'))
@@ -54,16 +55,17 @@ export default function ImageGallery({ images = [], onChange, max = 12 }) {
         setDragging(false)
         addFiles(e.dataTransfer.files)
       }}
-      className={`rounded-xl border-2 border-dashed p-2 outline-none focus:ring-2 focus:ring-amber-400 ${dragging ? 'border-amber-500 bg-amber-50' : 'border-gray-200 bg-white'}`}
+      className={`rounded-xl outline-none focus:ring-2 focus:ring-amber-400 ${compact && !dragging ? '' : 'border-2 border-dashed p-2'} ${dragging ? 'border-amber-500 bg-amber-50' : compact ? '' : 'border-gray-200 bg-white'}`}
     >
       <div className="flex flex-wrap gap-2 items-center">
         {list.map((img, i) => (
-          <div key={`${i}-${String(img).slice(-12)}`} className="relative w-20 h-20 rounded-lg overflow-hidden border bg-gray-50 group">
+          <div key={`${i}-${String(img).slice(-12)}`} className={`relative ${size} rounded-lg overflow-hidden border bg-gray-50`}>
             <img src={imgSrc(img)} className="w-full h-full object-cover cursor-zoom-in" onClick={() => setViewIndex(i)} />
             <button
               type="button"
               onClick={() => remove(i)}
-              className="absolute top-0.5 left-0.5 p-0.5 bg-red-600 text-white rounded opacity-0 group-hover:opacity-100"
+              className="absolute top-0.5 left-0.5 p-1 bg-red-600 text-white rounded"
+              title="سڕینەوەی وێنە"
             >
               <X size={14} />
             </button>
@@ -73,18 +75,20 @@ export default function ImageGallery({ images = [], onChange, max = 12 }) {
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="w-20 h-20 rounded-lg border-2 border-dashed border-blue-300 text-blue-600 hover:bg-blue-50 flex flex-col items-center justify-center text-xs font-bold gap-1"
+          className={`${size} rounded-lg border-2 border-dashed border-blue-400 text-blue-700 hover:bg-blue-50 flex flex-col items-center justify-center text-xs font-bold gap-1`}
+          title="وێنە لە فایل"
         >
-          <Upload size={18} /> وێنە
+          <Upload size={18} /> {!compact && 'وێنە'}
         </button>
         <button
           type="button"
-          onClick={() => setShowCamera(true)}
-          className="w-20 h-20 rounded-lg border-2 border-dashed border-gray-400 text-gray-700 hover:bg-gray-100 flex flex-col items-center justify-center text-xs font-bold gap-1"
+          onClick={() => (list.length >= max ? appAlert(`زۆرترین ژمارە ${max} وێنەیە بۆ هەر پارچەیەک`) : setShowCamera(true))}
+          className={`${size} rounded-lg bg-gray-800 text-white hover:bg-black flex flex-col items-center justify-center text-xs font-bold gap-1`}
+          title="کامێرا"
         >
-          <Camera size={18} /> کامێرا
+          <Camera size={18} /> {!compact && 'کامێرا'}
         </button>
-        {list.length === 0 && (
+        {list.length === 0 && !compact && (
           <span className="text-xs text-gray-400 font-bold">وێنەکان ڕابکێشە ئێرە یان بیانلکێنە (Ctrl+V)</span>
         )}
       </div>
@@ -103,6 +107,8 @@ export default function ImageGallery({ images = [], onChange, max = 12 }) {
       <CameraModal
         isOpen={showCamera}
         title="وێنەی پارچە"
+        multi
+        max={max - list.length}
         onClose={() => setShowCamera(false)}
         onCapture={(img) => onChange([...list, img])}
       />

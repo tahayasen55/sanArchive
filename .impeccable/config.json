@@ -2,25 +2,6 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": [
-      {
-        "rule": "side-tab",
-        "value": "*",
-        "files": [
-          "src/renderer/src/pages/Purchase/PurchaseForm.jsx"
-        ],
-        "createdAt": "2026-11-22T21:52:19.168Z",
-        "reason": "Claude: user asked to keep the existing app style; the original LocalContract.jsx form used the same border-r-4 section accents"
-      },
-      {
-        "rule": "ai-color-palette",
-        "value": "*",
-        "files": [
-          "src/renderer/src/pages/Purchase/PurchaseForm.jsx"
-        ],
-        "createdAt": "2026-11-22T21:52:20.214Z",
-        "reason": "Claude: flat purple-50 section copied from the original app's owner section (LocalContract.jsx), which the user asked to keep; no gradient"
-      }
-    ]
+    "ignoreValues": []
   }
 }

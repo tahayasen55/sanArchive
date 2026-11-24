@@ -27,24 +27,46 @@ async function withApp(code) {
       }
     }
     if (!page) throw new Error('The app did not start')
-    await sleep(4000)
 
     const ws = new WebSocket(page.webSocketDebuggerUrl)
     await new Promise((res, rej) => {
       ws.onopen = res
       ws.onerror = () => rej(new Error('Could not connect to the app'))
     })
-    const answer = await new Promise((res, rej) => {
-      setTimeout(() => rej(new Error('The app did not answer')), 30000)
-      ws.onmessage = (m) => res(JSON.parse(m.data))
-      ws.send(
-        JSON.stringify({
-          id: 1,
-          method: 'Runtime.evaluate',
-          params: { expression: code, awaitPromise: true, returnByValue: true }
+    let lastId = 0
+    const waiting = new Map()
+    ws.onmessage = (m) => {
+      const data = JSON.parse(m.data)
+      waiting.get(data.id)?.(data)
+      waiting.delete(data.id)
+    }
+    const evaluate = (expression) =>
+      new Promise((res, rej) => {
+        const id = ++lastId
+        const timer = setTimeout(() => rej(new Error('The app did not answer')), 30000)
+        waiting.set(id, (data) => {
+          clearTimeout(timer)
+          res(data)
         })
-      )
-    })
+        ws.send(
+          JSON.stringify({
+            id,
+            method: 'Runtime.evaluate',
+            params: { expression, awaitPromise: true, returnByValue: true }
+          })
+        )
+      })
+
+    // The first start of a new program can be slow: wait until the login screen is drawn
+    let ready = false
+    for (let i = 0; i < 60 && !ready; i++) {
+      const r = await evaluate('!!window.api && document.body.innerText.trim().length > 0')
+      ready = r.result?.result?.value === true
+      if (!ready) await sleep(1000)
+    }
+    if (!ready) throw new Error('The window stayed empty')
+
+    const answer = await evaluate(code)
     ws.close()
     if (answer.result?.exceptionDetails) {
       throw new Error(answer.result.exceptionDetails.exception?.description || 'Error inside the app')

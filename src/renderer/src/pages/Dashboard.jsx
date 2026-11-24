@@ -6,13 +6,14 @@ import {
 } from 'lucide-react'
 import PurchasePrintModal from './Purchase/PurchasePrint'
 import { appAlert, appConfirm } from '../components/DialogHost'
-import { imgSrc, fmtWeight, fmtMoney, fmtDate, getLocalDateString, errMsg } from '../utils/helpers'
+import { useFields } from '../context/FieldsContext'
+import { imgSrc, toLatin, fmtWeight, fmtMoney, fmtDate, getLocalDateString, errMsg } from '../utils/helpers'
 
 const COLUMNS = [
   { key: 'invoiceNumber', label: '#', default: true },
   { key: 'date', label: 'بەروار', format: (v) => fmtDate(v), default: true },
   {
-    key: 'photo',
+    key: 'photo', field: 'seller.personPhoto',
     label: 'وێنە',
     noPrint: true,
     format: (v, r) => (
@@ -23,16 +24,16 @@ const COLUMNS = [
     default: true
   },
   { key: 'sellerName', label: 'فرۆشیار', default: true },
-  { key: 'sellerPhones', label: 'مۆبایل', format: (v) => <span dir="ltr" className="font-mono">{v || '-'}</span>, default: true },
-  { key: 'sellerIdNumber', label: 'ژمارەی ناسنامە', default: false },
+  { key: 'sellerPhones', field: 'seller.phones', label: 'مۆبایل', format: (v) => <span dir="ltr" className="font-mono">{v || '-'}</span>, default: true },
+  { key: 'sellerIdNumber', field: 'seller.idNumber', label: 'ژمارەی ناسنامە', default: false },
   { key: 'itemCount', label: 'ژمارەی پارچەکان', default: true },
-  { key: 'itemCodes', label: 'کۆدەکان', format: (v) => <span dir="ltr" className="font-mono text-xs">{v || '-'}</span>, default: false },
-  { key: 'totalGoldWeight', label: 'کێشی ئاڵتوون', format: (v) => <span className="text-amber-700">{fmtWeight(v)}</span>, default: true },
-  { key: 'totalSilverWeight', label: 'کێشی زیو', format: (v) => <span className="text-slate-600">{fmtWeight(v)}</span>, default: true },
-  { key: 'totalAmount', label: 'بڕی پارە', format: (v, r) => <span className="text-green-700">{fmtMoney(v, r.currency)}</span>, default: true },
-  { key: 'store', label: 'دوکانی پێشوو', format: (v, r) => r.previousStore?.name || '-', default: false },
+  { key: 'itemCodes', field: 'item.code', label: 'کۆدەکان', format: (v) => <span dir="ltr" className="font-mono text-xs">{v || '-'}</span>, default: false },
+  { key: 'totalGoldWeight', field: 'item.gold', label: 'کێشی ئاڵتوون', format: (v) => <span className="text-amber-700">{fmtWeight(v)}</span>, default: true },
+  { key: 'totalSilverWeight', field: 'item.silver', label: 'کێشی زیو', format: (v) => <span className="text-slate-600">{fmtWeight(v)}</span>, default: true },
+  { key: 'totalAmount', field: 'item.total', label: 'بڕی پارە', format: (v, r) => <span className="text-green-700">{fmtMoney(v, r.currency)}</span>, default: true },
+  { key: 'store', field: 'store.name', label: 'دوکانی پێشوو', format: (v, r) => r.previousStore?.name || '-', default: false },
   { key: 'creatorName', label: 'ڕێکخەر', default: false },
-  { key: 'note', label: 'تێبینی', default: false }
+  { key: 'note', field: 'purchase.note', label: 'تێبینی', default: false }
 ]
 
 const COLS_KEY = 'dashboard_columns'
@@ -40,6 +41,8 @@ const COLS_KEY = 'dashboard_columns'
 const cell = (col, row) => (col.format ? col.format(row[col.key], row) : (row[col.key] ?? '-'))
 
 export default function Dashboard({ onEdit, isActive }) {
+  const { show } = useFields()
+  const columns = useMemo(() => COLUMNS.filter((c) => !c.field || show(c.field)), [show])
   const [data, setData] = useState([])
   const [summary, setSummary] = useState({ count: 0, gold: 0, silver: 0, usd: 0, iqd: 0 })
   const [loading, setLoading] = useState(false)
@@ -89,7 +92,7 @@ export default function Dashboard({ onEdit, isActive }) {
     localStorage.setItem(COLS_KEY, JSON.stringify(activeColumns))
   }, [activeColumns])
 
-  const visibleCols = useMemo(() => COLUMNS.filter((c) => activeColumns.includes(c.key)), [activeColumns])
+  const visibleCols = useMemo(() => columns.filter((c) => activeColumns.includes(c.key)), [columns, activeColumns])
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -161,9 +164,9 @@ export default function Dashboard({ onEdit, isActive }) {
       {/* SUMMARY */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card label="ژمارەی کڕینەکان" value={summary.count || 0} icon={ShoppingBag} color="blue" />
-        <Card label="کۆی کێشی ئاڵتوون" value={fmtWeight(summary.gold)} icon={Gem} color="amber" />
-        <Card label="کۆی کێشی زیو" value={fmtWeight(summary.silver)} icon={Scale} color="slate" />
-        <Card
+        {(show('item.gold') || summary.gold > 0) && <Card label="کۆی کێشی ئاڵتوون" value={fmtWeight(summary.gold)} icon={Gem} color="amber" />}
+        {(show('item.silver') || summary.silver > 0) && <Card label="کۆی کێشی زیو" value={fmtWeight(summary.silver)} icon={Scale} color="slate" />}
+        {show('item.total') && <Card
           label="پارەی دراو"
           value={
             <div className="flex flex-col text-base leading-tight">
@@ -174,7 +177,7 @@ export default function Dashboard({ onEdit, isActive }) {
           }
           icon={Banknote}
           color="green"
-        />
+        />}
       </div>
 
       {/* FILTERS */}
@@ -186,12 +189,12 @@ export default function Dashboard({ onEdit, isActive }) {
               type="text"
               placeholder="گەڕانی گشتی (ناو، مۆبایل، کۆد، ژمارە...)"
               value={filters.search}
-              onChange={(e) => setFilter('search', e.target.value)}
+              onChange={(e) => setFilter('search', toLatin(e.target.value))}
               className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-medium"
             />
           </div>
 
-          <div className="flex bg-gray-100 rounded-lg p-1">
+          {show('item.gold') && show('item.silver') && <div className="flex bg-gray-100 rounded-lg p-1">
             {[
               ['', 'هەموو'],
               ['gold', 'ئاڵتوون'],
@@ -205,7 +208,7 @@ export default function Dashboard({ onEdit, isActive }) {
                 {label}
               </button>
             ))}
-          </div>
+          </div>}
 
           <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg px-2">
             <Calendar size={14} className="text-gray-400" />
@@ -233,10 +236,10 @@ export default function Dashboard({ onEdit, isActive }) {
 
         {showFilters && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 mt-3 border-t border-gray-100">
-            <FilterInput icon={Hash} placeholder="ژمارەی کڕین" value={filters.invoiceId} onChange={(v) => setFilter('invoiceId', v)} />
+            <FilterInput icon={Hash} placeholder="ژمارەی کڕین" value={filters.invoiceId} onChange={(v) => setFilter('invoiceId', toLatin(v))} />
             <FilterInput icon={User} placeholder="ناوی فرۆشیار" value={filters.sellerName} onChange={(v) => setFilter('sellerName', v)} />
-            <FilterInput icon={Phone} placeholder="ژمارەی مۆبایل" value={filters.phoneNumber} onChange={(v) => setFilter('phoneNumber', v)} />
-            <FilterInput icon={Hash} placeholder="کۆدی پارچە" value={filters.itemCode} onChange={(v) => setFilter('itemCode', v)} />
+            {show('seller.phones') && <FilterInput icon={Phone} placeholder="ژمارەی مۆبایل" value={filters.phoneNumber} onChange={(v) => setFilter('phoneNumber', toLatin(v))} />}
+            {show('item.code') && <FilterInput icon={Hash} placeholder="کۆدی پارچە" value={filters.itemCode} onChange={(v) => setFilter('itemCode', v)} />}
           </div>
         )}
       </div>
@@ -392,7 +395,7 @@ export default function Dashboard({ onEdit, isActive }) {
               </button>
             </div>
             <div className="flex flex-col gap-1 max-h-[60vh] overflow-y-auto">
-              {COLUMNS.map((col) => (
+              {columns.map((col) => (
                 <label key={col.key} className="flex items-center gap-3 p-2.5 hover:bg-gray-50 rounded-lg cursor-pointer select-none">
                   <input type="checkbox" checked={activeColumns.includes(col.key)} onChange={() => toggleColumn(col.key)} className="w-4 h-4" />
                   <span className="text-sm font-bold text-gray-700">{col.label}</span>
@@ -412,6 +415,7 @@ export default function Dashboard({ onEdit, isActive }) {
 }
 
 function PrintableReport({ data, visibleCols, filters, settings }) {
+  const { show } = useFields()
   const stats = useMemo(
     () =>
       data.reduce(
@@ -435,11 +439,11 @@ function PrintableReport({ data, visibleCols, filters, settings }) {
           {' | '}بەرواری چاپ: {new Date().toLocaleDateString('en-GB')}
         </p>
       </div>
-      <div className="grid grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-flow-col auto-cols-fr gap-3 mb-4">
         <ReportBox label="کۆی ژمارە" value={data.length} />
-        <ReportBox label="کێشی ئاڵتوون" value={fmtWeight(stats.gold)} />
-        <ReportBox label="کێشی زیو" value={fmtWeight(stats.silver)} />
-        <ReportBox label="بڕی پارە" value={[stats.iqd ? fmtMoney(stats.iqd, 'IQD') : '', stats.usd ? fmtMoney(stats.usd, 'USD') : ''].filter(Boolean).join(' + ') || '-'} />
+        {(show('item.gold') || stats.gold > 0) && <ReportBox label="کێشی ئاڵتوون" value={fmtWeight(stats.gold)} />}
+        {(show('item.silver') || stats.silver > 0) && <ReportBox label="کێشی زیو" value={fmtWeight(stats.silver)} />}
+        {show('item.total') && <ReportBox label="بڕی پارە" value={[stats.iqd ? fmtMoney(stats.iqd, 'IQD') : '', stats.usd ? fmtMoney(stats.usd, 'USD') : ''].filter(Boolean).join(' + ') || '-'} />}
       </div>
       <table className="w-full text-right border-collapse border border-gray-300">
         <thead>

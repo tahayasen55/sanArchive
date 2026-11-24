@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { useReactToPrint } from 'react-to-print'
 import { Printer, ZoomIn, ZoomOut, PanelLeftClose, PanelLeftOpen, Languages, Palette, Image as ImageIcon } from 'lucide-react'
 import ContractHeader, { headerThemes } from '../../components/print/ContractHeader'
+import { useFields } from '../../context/FieldsContext'
+import { SELLER_PHOTOS } from '../../utils/fields'
 import { imgSrc, num, fmtWeight, toGrams } from '../../utils/helpers'
 
 const STORAGE_KEY = 'purchase_print_settings_v2'
@@ -154,6 +156,7 @@ const InfoLine = ({ label, value, ltr }) => (
 )
 
 export function PurchasePrintTemplate({ data, settings, printConfig }) {
+  const { show } = useFields()
   if (!data) return null
   const lang = printConfig.lang || 'ckb'
   const t = TRANSLATIONS[lang] || TRANSLATIONS.ckb
@@ -165,7 +168,25 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
   const policies = [settings?.policyText1, settings?.policyText2, settings?.policyText3, settings?.policyText4].filter(
     (p) => p && p.trim()
   )
-  const hasStore = store.name || store.phone || store.address || store.receiptNumber
+  // Fields hidden in Settings are not printed
+  const storeLines = [
+    { key: 'name', label: t.storeName },
+    { key: 'phone', label: t.storePhone, ltr: true },
+    { key: 'address', label: t.storeAddress },
+    { key: 'receiptNumber', label: t.receiptNumber, ltr: true }
+  ].filter((l) => show(`store.${l.key}`))
+  const hasStore = storeLines.some((l) => store[l.key])
+  const showPerson = printConfig.showSellerPhotos && show('seller.personPhoto')
+  const otherPhotos = printConfig.showSellerPhotos
+    ? SELLER_PHOTOS.filter((p) => p.key !== 'personPhoto' && show(`seller.${p.key}`)).map((p) => p.key)
+    : []
+  const showThumbs = printConfig.showItemThumbs && show('item.images')
+  const totalGold = data.totalGoldWeight ?? items.filter((i) => i.metal !== 'silver').reduce((a, i) => a + toGrams(i), 0)
+  const totalSilver = data.totalSilverWeight ?? items.filter((i) => i.metal === 'silver').reduce((a, i) => a + toGrams(i), 0)
+  const showGold = show('item.gold') || totalGold > 0
+  const showSilver = show('item.silver') || totalSilver > 0
+  const showTotal = show('item.total')
+  const totalBoxes = [showGold, showSilver, showTotal].filter(Boolean).length
   const itemsWithImages = items.filter((it) => (it.images || []).length > 0)
   const fmtW = (it) => `${num(it.weight).toLocaleString('en-US')} ${it.unit === 'kg' ? t.kg : t.g}`
 
@@ -210,22 +231,25 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
           <div className="p-2 flex gap-3">
             <div className="flex-1 flex flex-col gap-1.5 justify-center">
               <InfoLine label={t.fullName} value={seller.fullName} />
-              <InfoLine label={t.phones} value={(seller.phones || []).join('  ,  ')} ltr />
-              <InfoLine label={t.idNumber} value={seller.idNumber} ltr />
-              <InfoLine label={t.address} value={seller.address} />
-              {seller.job && <InfoLine label={t.job} value={seller.job} />}
+              {show('seller.phones') && <InfoLine label={t.phones} value={(seller.phones || []).join('  ,  ')} ltr />}
+              {show('seller.idNumber') && <InfoLine label={t.idNumber} value={seller.idNumber} ltr />}
+              {show('seller.address') && <InfoLine label={t.address} value={seller.address} />}
+              {show('seller.job') && seller.job && <InfoLine label={t.job} value={seller.job} />}
             </div>
-            {printConfig.showSellerPhotos && (
+            {showPerson && (
               <div className="w-32 shrink-0">
                 <PhotoBox src={seller.personPhoto} label={t.personPhoto} className="h-36" />
               </div>
             )}
           </div>
-          {printConfig.showSellerPhotos && (
-            <div className="grid grid-cols-[1fr_1fr_120px] gap-2 px-2 pb-2">
-              <PhotoBox src={seller.idFront} label={t.idFront} />
-              <PhotoBox src={seller.idBack} label={t.idBack} />
-              <PhotoBox src={seller.fingerprint} label={t.fingerprint} />
+          {otherPhotos.length > 0 && (
+            <div
+              className="grid gap-2 px-2 pb-2"
+              style={{ gridTemplateColumns: otherPhotos.map((k) => (k === 'fingerprint' ? '120px' : '1fr')).join(' ') }}
+            >
+              {otherPhotos.map((k) => (
+                <PhotoBox key={k} src={seller[k]} label={t[k]} />
+              ))}
             </div>
           )}
         </div>
@@ -237,10 +261,14 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
               {t.storeTitle}
             </div>
             <div className="flex-1 grid grid-cols-2 gap-x-4 gap-y-1 px-3 py-1 text-[12px]">
-              <div><span className="font-bold text-gray-700">{t.storeName}: </span><span className="font-black">{store.name || '---'}</span></div>
-              <div><span className="font-bold text-gray-700">{t.storePhone}: </span><span className="font-black font-mono" dir="ltr">{store.phone || '---'}</span></div>
-              <div><span className="font-bold text-gray-700">{t.storeAddress}: </span><span className="font-black">{store.address || '---'}</span></div>
-              <div><span className="font-bold text-gray-700">{t.receiptNumber}: </span><span className="font-black font-mono">{store.receiptNumber || '---'}</span></div>
+              {storeLines.map((l) => (
+                <div key={l.key}>
+                  <span className="font-bold text-gray-700">{l.label}: </span>
+                  <span className={`font-black ${l.ltr ? 'font-mono' : ''}`} dir={l.ltr ? 'ltr' : undefined}>
+                    {store[l.key] || '---'}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -252,21 +280,21 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
             <thead className="bg-gray-200 border-b-2 border-black">
               <tr>
                 <th className="p-1 border-l border-black w-8">#</th>
-                {printConfig.showItemThumbs && <th className="p-1 border-l border-black w-16">{t.image}</th>}
-                <th className="p-1 border-l border-black">{t.type}</th>
+                {showThumbs && <th className="p-1 border-l border-black w-16">{t.image}</th>}
+                {show('item.type') && <th className="p-1 border-l border-black">{t.type}</th>}
                 <th className="p-1 border-l border-black">{t.metal}</th>
-                <th className="p-1 border-l border-black">{t.karat}</th>
-                <th className="p-1 border-l border-black">{t.code}</th>
+                {show('item.karat') && <th className="p-1 border-l border-black">{t.karat}</th>}
+                {show('item.code') && <th className="p-1 border-l border-black">{t.code}</th>}
                 <th className="p-1 border-l border-black">{t.weight}</th>
-                <th className="p-1 border-l border-black">{t.price}</th>
-                <th className="p-1">{t.total}</th>
+                {show('item.price') && <th className="p-1 border-l border-black">{t.price}</th>}
+                {showTotal && <th className="p-1">{t.total}</th>}
               </tr>
             </thead>
             <tbody>
               {items.map((it, i) => (
                 <tr key={it.id || i} className="border-b border-gray-400 avoid-break">
                   <td className="p-1 border-l border-black font-mono">{i + 1}</td>
-                  {printConfig.showItemThumbs && (
+                  {showThumbs && (
                     <td className="p-0.5 border-l border-black">
                       {it.images?.[0] ? (
                         <img src={imgSrc(it.images[0])} className="w-14 h-14 object-cover mx-auto rounded" />
@@ -275,42 +303,47 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
                       )}
                     </td>
                   )}
-                  <td className="p-1 border-l border-black font-black">
-                    {it.type || '-'}
-                    {it.note && <div className="text-[10px] font-normal text-gray-600">{it.note}</div>}
-                  </td>
+                  {show('item.type') && (
+                    <td className="p-1 border-l border-black font-black">
+                      {it.type || '-'}
+                      {show('item.note') && it.note && <div className="text-[10px] font-normal text-gray-600">{it.note}</div>}
+                    </td>
+                  )}
                   <td className={`p-1 border-l border-black font-black ${it.metal === 'silver' ? 'text-slate-600' : 'text-amber-700'}`}>
                     {it.metal === 'silver' ? t.silver : t.gold}
+                    {!show('item.type') && show('item.note') && it.note && (
+                      <div className="text-[10px] font-normal text-gray-600">{it.note}</div>
+                    )}
                   </td>
-                  <td className="p-1 border-l border-black font-mono">{it.karat || '-'}</td>
-                  <td className="p-1 border-l border-black font-mono" dir="ltr">{it.code || '-'}</td>
+                  {show('item.karat') && <td className="p-1 border-l border-black font-mono">{it.karat || '-'}</td>}
+                  {show('item.code') && <td className="p-1 border-l border-black font-mono" dir="ltr">{it.code || '-'}</td>}
                   <td className="p-1 border-l border-black font-mono font-black" dir="ltr">{fmtW(it)}</td>
-                  <td className="p-1 border-l border-black font-mono" dir="ltr">{num(it.price) ? num(it.price).toLocaleString('en-US') : '-'}</td>
-                  <td className="p-1 font-mono font-black" dir="ltr">{num(it.total).toLocaleString('en-US')}</td>
+                  {show('item.price') && <td className="p-1 border-l border-black font-mono" dir="ltr">{num(it.price) ? num(it.price).toLocaleString('en-US') : '-'}</td>}
+                  {showTotal && <td className="p-1 font-mono font-black" dir="ltr">{num(it.total).toLocaleString('en-US')}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <div className="grid grid-cols-3 gap-2 mt-2 avoid-break">
-            <div className="border-2 border-amber-600 rounded p-1.5 text-center bg-amber-50">
+          <div className="grid gap-2 mt-2 avoid-break" style={{ gridTemplateColumns: `repeat(${totalBoxes}, 1fr)` }}>
+            {showGold && <div className="border-2 border-amber-600 rounded p-1.5 text-center bg-amber-50">
               <div className="text-[11px] font-bold text-amber-800">{t.totalGold}</div>
-              <div className="font-black font-mono text-lg" dir="ltr">{fmtWeight(data.totalGoldWeight ?? items.filter((i) => i.metal !== 'silver').reduce((a, i) => a + toGrams(i), 0), lang)}</div>
-            </div>
-            <div className="border-2 border-slate-500 rounded p-1.5 text-center bg-slate-50">
+              <div className="font-black font-mono text-lg" dir="ltr">{fmtWeight(totalGold, lang)}</div>
+            </div>}
+            {showSilver && <div className="border-2 border-slate-500 rounded p-1.5 text-center bg-slate-50">
               <div className="text-[11px] font-bold text-slate-700">{t.totalSilver}</div>
-              <div className="font-black font-mono text-lg" dir="ltr">{fmtWeight(data.totalSilverWeight ?? items.filter((i) => i.metal === 'silver').reduce((a, i) => a + toGrams(i), 0), lang)}</div>
-            </div>
-            <div className="border-2 border-green-700 rounded p-1.5 text-center bg-green-50">
+              <div className="font-black font-mono text-lg" dir="ltr">{fmtWeight(totalSilver, lang)}</div>
+            </div>}
+            {showTotal && <div className="border-2 border-green-700 rounded p-1.5 text-center bg-green-50">
               <div className="text-[11px] font-bold text-green-800">{t.totalAmount}</div>
               <div className="font-black font-mono text-lg">
                 <span dir="ltr">{num(data.totalAmount ?? items.reduce((a, i) => a + num(i.total), 0)).toLocaleString('en-US')}</span> {currencyLabel}
               </div>
-            </div>
+            </div>}
           </div>
         </div>
 
-        {data.note && (
+        {show('purchase.note') && data.note && (
           <div className="flex items-start gap-2 bg-gray-50 border border-gray-300 rounded p-2 mb-2 avoid-break">
             <span className="font-black text-red-600 text-sm whitespace-nowrap">{t.noteLabel}</span>
             <span className="font-bold text-xs flex-1 whitespace-pre-wrap leading-relaxed">{data.note}</span>
@@ -350,7 +383,7 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
       </div>
 
       {/* Optional page with all item pictures */}
-      {printConfig.showImagesPage && itemsWithImages.length > 0 && (
+      {printConfig.showImagesPage && show('item.images') && itemsWithImages.length > 0 && (
         <div className="page-break pt-4">
           <div className="text-center font-black text-lg border-b-2 border-black pb-2 mb-3">
             {t.itemsImages} — {t.invoiceNumber} {data.invoiceNumber}
@@ -359,8 +392,10 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
             {itemsWithImages.map((it) => (
               <div key={it.id} className="border border-gray-400 rounded p-2 avoid-break">
                 <div className="font-black text-sm mb-1">
-                  {t.item} {items.indexOf(it) + 1}: {it.type || ''} — {it.metal === 'silver' ? t.silver : t.gold} {it.karat} —{' '}
-                  <span dir="ltr" className="font-mono">{it.code}</span> — <span dir="ltr" className="font-mono">{fmtW(it)}</span>
+                  {t.item} {items.indexOf(it) + 1}: {show('item.type') && it.type ? `${it.type} — ` : ''}
+                  {it.metal === 'silver' ? t.silver : t.gold} {show('item.karat') ? it.karat : ''} —{' '}
+                  {show('item.code') && it.code ? <><span dir="ltr" className="font-mono">{it.code}</span> — </> : null}
+                  <span dir="ltr" className="font-mono">{fmtW(it)}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {it.images.map((img, k) => (

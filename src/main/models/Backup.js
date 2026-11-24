@@ -2,7 +2,7 @@ import db from '../db'
 import fs from 'fs'
 
 // Tables that belong to this app (users are never exported / wiped)
-const APP_TABLES = ['purchases', 'sellers', 'expenses', 'settings']
+const APP_TABLES = ['purchases', 'sellers', 'settings']
 
 // 1. Get List of Allowed Tables
 export function getAllowedTables() {

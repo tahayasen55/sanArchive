@@ -6,14 +6,13 @@ import { readFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 
+import { setupFingerprint } from './fingerprint'
 import { backupBeforeNewVersion } from './db'
 import { setupUpdater, isInstallingUpdate } from './updater'
 import { initUserTable } from './models/User'
 import { setupUserHandlers } from './handlers/userHandler'
 import { initSettingsTable } from './models/Settings'
 import { setupSettingsHandlers } from './handlers/settingsHandler'
-import { initExpenseTable } from './models/Expense'
-import { setupMiscHandlers } from './handlers/miscHandler'
 import { setupBackupHandlers, runAutoBackup } from './handlers/backupHandler'
 import { initSellerTable } from './models/Seller'
 import { initPurchaseTable } from './models/Purchase'
@@ -164,12 +163,11 @@ app.whenReady().then(() => {
   setupUserHandlers()
   initSettingsTable()
   setupSettingsHandlers()
-  initExpenseTable()
-  setupMiscHandlers()
   initSellerTable()
   initPurchaseTable()
   setupPurchaseHandlers()
   setupBackupHandlers()
+  setupFingerprint()
 
   // Daily safety copy of the database (kept in the app data folder)
   runAutoBackup()

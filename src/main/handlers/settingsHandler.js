@@ -1,9 +1,10 @@
 import { ipcMain, BrowserWindow } from 'electron'
-import { getSettings, updateSettings } from '../models/Settings'
+import { getSettings, updateSettings, updateFormSettings } from '../models/Settings'
 
 export function setupSettingsHandlers() {
   ipcMain.handle('db:get-settings', () => getSettings())
   ipcMain.handle('db:update-settings', (_, data) => updateSettings(data))
+  ipcMain.handle('db:update-form-settings', (_, data) => updateFormSettings(data || {}))
 
   // New: Get System Printers
   ipcMain.handle('system:get-printers', async () => {

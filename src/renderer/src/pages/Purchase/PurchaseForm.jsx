@@ -1,19 +1,26 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
-  Save, User, FileText, Printer, ChevronRight, ChevronLeft, RotateCcw, Plus,
-  AlertTriangle, X, CheckCircle, Store, Gem, Copy, Trash2, Fingerprint,
-  IdCard, Camera, UserCheck, UserPlus, Scale, Hash
+  Save, User, FileText, Printer, ChevronRight, ChevronLeft, Plus, AlertTriangle, X, CheckCircle,
+  Gem, Scale, ClipboardCheck, Settings
 } from 'lucide-react'
-import ImageField from '../../components/images/ImageField'
-import ImageGallery from '../../components/images/ImageGallery'
 import { setUnsaved } from '../../utils/unsaved'
-import PhoneList from '../../components/PhoneList'
 import { appAlert, appConfirm } from '../../components/DialogHost'
+import { useFields } from '../../context/FieldsContext'
+import { SELLER_PHOTOS } from '../../utils/fields'
 import PurchasePrintModal from './PurchasePrint'
+import FieldsModal from './FieldsModal'
+import SellerStep from './SellerStep'
+import ItemsStep from './ItemsStep'
+import FinishStep from './FinishStep'
 import {
-  imgSrc, errMsg, num, round, toGrams, fmtWeight, getLocalDatetime, newId,
-  KARATS, ITEM_TYPES
+  errMsg, num, round, toGrams, toLatin, fmtWeight, getLocalDatetime, newId
 } from '../../utils/helpers'
+
+const STEPS = [
+  { label: 'فرۆشیار', icon: User },
+  { label: 'پارچەکان', icon: Gem },
+  { label: 'تەواوکردن', icon: ClipboardCheck }
+]
 
 const emptySeller = () => ({
   id: null,
@@ -31,29 +38,32 @@ const emptySeller = () => ({
 
 const emptyStore = () => ({ name: '', phone: '', address: '', receiptNumber: '', image: null })
 
-const newItem = (metal = 'gold', code = '') => ({
+const newItem = (metal = 'gold') => ({
   id: newId(),
   metal,
   type: '',
   karat: metal === 'gold' ? '21' : '925',
-  code,
+  karatAuto: true, // nobody chose it yet
+  code: '',
+  autoCode: true, // an empty code is filled when saving
   weight: '',
   unit: 'g',
   price: '',
+  priceAuto: false, // copied from the piece before
   total: '',
   totalManual: false,
   note: '',
   images: []
 })
 
-const getInitialForm = () => ({
+const getInitialForm = ({ currency = 'IQD', metal = 'gold' } = {}) => ({
   invoiceNumber: null,
   date: getLocalDatetime(),
-  currency: 'IQD',
+  currency,
   note: '',
   seller: emptySeller(),
   previousStore: emptyStore(),
-  items: [newItem('gold')]
+  items: [newItem(metal)]
 })
 
 /** Converts a saved purchase (from the database) into form state. */
@@ -75,6 +85,8 @@ const toForm = (p) => ({
     ? p.items.map((it) => ({
         ...newItem(it.metal),
         ...it,
+        karatAuto: false,
+        autoCode: false,
         weight: it.weight ? String(it.weight) : '',
         price: it.price ? String(it.price) : '',
         total: it.total ? String(it.total) : '',
@@ -86,15 +98,24 @@ const toForm = (p) => ({
 
 // Item ids are random, so they must not count as a change
 const snapshotOf = (form) =>
-  JSON.stringify({ ...form, date: undefined, items: form.items.map((it) => ({ ...it, id: undefined })) })
+  JSON.stringify({ ...form, date: form.dateManual ? form.date : undefined, items: form.items.map((it) => ({ ...it, id: undefined })) })
 
-export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
-  const [formData, setFormData] = useState(getInitialForm)
-  const [savedSnap, setSavedSnap] = useState(() => snapshotOf(getInitialForm()))
+export default function PurchaseForm({ initialData, onSaveSuccess, isActive, canEditFields }) {
+  const { show, currency: defaultCurrency } = useFields()
+  const defaultMetal = show('item.gold') ? 'gold' : 'silver'
+  const blankForm = () => getInitialForm({ currency: defaultCurrency, metal: defaultMetal })
+
+  const [formData, setFormData] = useState(blankForm)
+  const [savedSnap, setSavedSnap] = useState(() => snapshotOf(blankForm()))
+  const [step, setStep] = useState(0)
+  const [openId, setOpenId] = useState(() => formData.items[0].id)
+  const [invalid, setInvalid] = useState(null) // { field } or { itemId }
+  const [formKey, setFormKey] = useState(0)
+  const mainRef = useRef(null)
   const [nextId, setNextId] = useState('')
   const [searchId, setSearchId] = useState('')
   const [settings, setSettings] = useState(null)
-  const [suggestions, setSuggestions] = useState({ types: [], stores: [] })
+  const [suggestions, setSuggestions] = useState({ types: [], stores: [], lastPrices: {} })
 
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
@@ -102,6 +123,8 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
 
   const [printData, setPrintData] = useState(null)
   const [showPrintModal, setShowPrintModal] = useState(false)
+  const [showFields, setShowFields] = useState(false)
+  const [newAfterPrint, setNewAfterPrint] = useState(false)
 
   const isDirty = snapshotOf(formData) !== savedSnap
 
@@ -131,11 +154,50 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
     }
   }
 
-  const loadForm = (form) => {
+  const showForm = (form, toStep = 0) => {
     setFormData(form)
-    setSavedSnap(snapshotOf(form))
+    setOpenId(form.invoiceNumber && form.items.length > 1 ? null : form.items[0].id)
+    setStep(toStep)
+    setInvalid(null)
     setError(null)
+    setFormKey((k) => k + 1)
   }
+
+  const loadForm = (form, toStep = 0) => {
+    showForm(form, toStep)
+    setSavedSnap(snapshotOf(form))
+  }
+
+  // An untouched new form follows the field settings
+  useEffect(() => {
+    if (!isDirty && !formData.invoiceNumber) loadForm(blankForm())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultCurrency, defaultMetal])
+
+  // Put the cursor in the first empty important field
+  useEffect(() => {
+    if (!isActive) return
+    const t = setTimeout(() => {
+      mainRef.current?.scrollTo({ top: 0 })
+      const el = [...(mainRef.current?.querySelectorAll('[data-first]') || [])].find((x) => !x.value)
+      el?.focus()
+    }, 60)
+    return () => clearTimeout(t)
+  }, [step, formKey, isActive])
+
+  // ...also in a piece that was just opened
+  useEffect(() => {
+    if (!isActive || !openId) return
+    const t = setTimeout(() => {
+      const el = mainRef.current?.querySelector('[data-first]')
+      if (step === 1 && el && !el.value) {
+        el.focus({ preventScroll: true })
+        el.closest('section')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      }
+    }, 80)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId])
 
   // Load record sent from the dashboard / sellers page
   const handledData = useRef(null)
@@ -146,10 +208,10 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
       loadForm(toForm(initialData))
     } else if (initialData?.seller) {
       // "New purchase for this seller"
-      const f = getInitialForm()
+      const f = blankForm()
       f.seller = { ...emptySeller(), ...initialData.seller, phones: initialData.seller.phones?.length ? initialData.seller.phones : [''] }
-      setFormData(f)
-      setSavedSnap(snapshotOf(getInitialForm()))
+      showForm(f, 1)
+      setSavedSnap(snapshotOf(blankForm()))
       fetchNextId()
     }
   }
@@ -199,12 +261,26 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
   }, [formData.items])
 
   // ---------- changes ----------
+  const clearProblem = () => {
+    if (!invalid) return
+    setInvalid(null)
+    setError(null)
+  }
   const setField = (field, value) => setFormData((p) => ({ ...p, [field]: value }))
-  const setSeller = (field, value) => setFormData((p) => ({ ...p, seller: { ...p.seller, [field]: value } }))
+  const setSeller = (field, value) => {
+    clearProblem()
+    setFormData((p) => ({ ...p, seller: { ...p.seller, [field]: value } }))
+  }
   const setStore = (field, value) =>
     setFormData((p) => ({ ...p, previousStore: { ...p.previousStore, [field]: value } }))
 
-  const setItem = (id, field, value) =>
+  const priceOfKind = (items, item) =>
+    items.findLast(
+      (o) => o.id !== item.id && o.metal === item.metal && o.karat === item.karat && o.unit === item.unit && num(o.price) > 0
+    )?.price || ''
+
+  const setItem = (id, field, value) => {
+    clearProblem()
     setFormData((p) => ({
       ...p,
       items: p.items.map((it) => {
@@ -212,9 +288,15 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
         const next = { ...it, [field]: value }
         if (field === 'metal') {
           next.karat = value === 'gold' ? '21' : '925'
+          next.karatAuto = true
         }
+        if (field === 'karat') next.karatAuto = false
+        if (field === 'price') next.priceAuto = false
+        // A copied price belongs to its karat: another karat takes its own price, or none
+        const otherKind = ['metal', 'karat', 'unit'].includes(field) && it.priceAuto
+        if (otherKind) next.price = priceOfKind(p.items, next)
         if (field === 'total') next.totalManual = value !== ''
-        if ((field === 'weight' || field === 'price') && !next.totalManual) {
+        if ((field === 'weight' || field === 'price' || otherKind) && !next.totalManual) {
           const w = num(next.weight)
           const pr = num(next.price)
           next.total = w && pr ? String(round(w * pr, 2)) : ''
@@ -222,34 +304,67 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
         return next
       })
     }))
+  }
 
-  const nextCode = (items) => `${formData.invoiceNumber || nextId || ''}-${items.length + 1}`
+  // A price alone is not data: it is copied from the piece before
+  const isEmptyItem = (it) =>
+    !num(it.weight) && !it.code && !it.type && !it.images.length && !num(it.total) && !it.note
 
-  const addItem = (metal) =>
-    setFormData((p) => ({ ...p, items: [...p.items, newItem(metal, nextCode(p.items))] }))
+  // The codes that saving will give to pieces without a code (same rule as models/Purchase.js)
+  const autoCodes = useMemo(() => {
+    const number = formData.invoiceNumber || nextId
+    const result = {}
+    if (!number) return result
+    const list = formData.items.filter((it) => !isEmptyItem(it) || it.id === openId)
+    const used = new Set(list.map((it) => it.code).filter(Boolean))
+    list.forEach((it, index) => {
+      if (it.code || !it.autoCode) return
+      let n = index + 1
+      while (used.has(`${number}-${n}`)) n++
+      result[it.id] = `${number}-${n}`
+      used.add(result[it.id])
+    })
+    return result
+  }, [formData.items, formData.invoiceNumber, nextId, openId])
+  const autoCode = (item) => autoCodes[item.id] || ''
 
-  const duplicateItem = (id) =>
+  const addItem = (metal) => {
+    const last = [...formData.items].reverse().find((it) => it.metal === metal)
+    const item = newItem(metal)
+    // The next piece usually has the same karat, unit and price
+    if (last) {
+      Object.assign(item, { karat: last.karat, karatAuto: last.karatAuto, unit: last.unit, price: last.price })
+      item.priceAuto = num(last.price) > 0
+    }
+    setFormData((p) => ({ ...p, items: [...p.items, item] }))
+    setOpenId(item.id)
+  }
+
+  const duplicateItem = (id) => {
+    const src = formData.items.find((i) => i.id === id)
+    if (!src) return
+    const copy = { ...src, id: newId(), code: '', autoCode: true, images: [] }
     setFormData((p) => {
-      const src = p.items.find((i) => i.id === id)
-      if (!src) return p
-      const copy = { ...src, id: newId(), code: nextCode(p.items), images: [] }
       const idx = p.items.findIndex((i) => i.id === id)
       const items = [...p.items]
       items.splice(idx + 1, 0, copy)
       return { ...p, items }
     })
+    setOpenId(copy.id)
+  }
 
   const removeItem = async (id) => {
     const item = formData.items.find((i) => i.id === id)
-    const hasData = item && (item.weight || item.code || item.type || item.images.length)
-    if (hasData && !(await appConfirm('دەتەوێت ئەم پارچەیە بسڕیتەوە؟'))) return
-    setFormData((p) => {
-      const items = p.items.filter((i) => i.id !== id)
-      return { ...p, items: items.length ? items : [newItem('gold')] }
-    })
+    if (item && !isEmptyItem(item) && !(await appConfirm('دەتەوێت ئەم پارچەیە بسڕیتەوە؟'))) return
+    const left = formData.items.filter((i) => i.id !== id)
+    const items = left.length ? left : [newItem(defaultMetal)]
+    setFormData((p) => ({ ...p, items }))
+    if (!left.length) setOpenId(items[0].id)
+    else if (openId === id) setOpenId(null)
   }
 
   const selectSeller = (s) => {
+    clearProblem()
     setFormData((p) => ({
       ...p,
       seller: {
@@ -258,6 +373,11 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
         phones: s.phones?.length ? s.phones : ['']
       }
     }))
+    // Nothing is missing: go straight to the pieces
+    const complete =
+      (!show('seller.phones') || s.phones?.length > 0) &&
+      SELLER_PHOTOS.every((ph) => !show(`seller.${ph.key}`) || s[ph.key])
+    if (complete) goTo(1)
   }
 
   const clearSeller = () => setFormData((p) => ({ ...p, seller: emptySeller() }))
@@ -265,19 +385,64 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
   // ---------- save / print ----------
   const buildPayload = () => ({
     ...formData,
-    date: formData.invoiceNumber ? formData.date : getLocalDatetime(),
+    date: formData.invoiceNumber || formData.dateManual ? formData.date : getLocalDatetime(),
     creatorName: formData.creatorName || localStorage.getItem('userName') || '',
     seller: { ...formData.seller, phones: formData.seller.phones.filter((p) => p.trim()) },
-    items: formData.items.map(({ totalManual: _t, ...it }) => it)
+    items: formData.items.map(({ totalManual: _t, karatAuto, ...it }) => ({
+      ...it,
+      // A hidden field must not save a value that nobody chose
+      karat: karatAuto && !show('item.karat') ? '' : it.karat,
+      autoCode: it.autoCode && show('item.code')
+    }))
   })
 
-  const validate = () => {
-    if (!formData.seller.fullName.trim()) return 'تکایە ناوی فرۆشیار بنووسە'
-    if (!formData.seller.phones.some((p) => p.trim())) return 'تکایە لانیکەم یەک ژمارەی مۆبایلی فرۆشیار بنووسە'
-    if (!formData.items.some((it) => num(it.weight) > 0)) return 'تکایە لانیکەم یەک پارچە لەگەڵ کێشەکەی زیاد بکە'
-    const noWeight = formData.items.find((it) => !num(it.weight) && (it.code || it.type || it.images.length))
-    if (noWeight) return 'پارچەیەک کێشی نییە. کێشەکەی بنووسە یان پارچەکە بسڕەوە.'
+  const sellerProblem = () => {
+    if (!formData.seller.fullName.trim()) return { step: 0, field: 'fullName', message: 'تکایە ناوی فرۆشیار بنووسە' }
+    if (show('seller.phones') && !formData.seller.phones.some((p) => p.trim())) {
+      return { step: 0, field: 'phones', message: 'تکایە لانیکەم یەک ژمارەی مۆبایلی فرۆشیار بنووسە' }
+    }
     return null
+  }
+
+  const itemsProblem = () => {
+    const noWeight = formData.items.find((it) => !num(it.weight) && !isEmptyItem(it))
+    if (noWeight) {
+      return { step: 1, itemId: noWeight.id, message: 'پارچەیەک کێشی نییە. کێشەکەی بنووسە یان پارچەکە بسڕەوە.' }
+    }
+    if (!formData.items.some((it) => num(it.weight) > 0)) {
+      return { step: 1, itemId: formData.items[0].id, message: 'تکایە کێشی پارچەکە بنووسە' }
+    }
+    return null
+  }
+
+  // Opens the place of the problem and marks it in red
+  const showProblem = (problem) => {
+    setError(problem.message)
+    setInvalid({ field: problem.field, itemId: problem.itemId })
+    if (problem.itemId) setOpenId(problem.itemId)
+    setStep(problem.step)
+    setTimeout(() => {
+      const first = [...(mainRef.current?.querySelectorAll('[data-first]') || [])].find((x) => !x.value)
+      const bad = problem.field === 'phones' ? mainRef.current?.querySelector('[data-phone]') : first
+      bad?.focus()
+    }, 100)
+  }
+
+  const goTo = (n) => {
+    setError(null)
+    // Pieces that were opened and left empty disappear
+    if (step === 1 && n !== 1) {
+      const items = formData.items.filter((it) => !isEmptyItem(it))
+      if (items.length && items.length !== formData.items.length) setFormData((p) => ({ ...p, items }))
+    }
+    if (n === 1 && formData.items.length === 1) setOpenId(formData.items[0].id)
+    setStep(n)
+  }
+
+  const goNext = () => {
+    const problem = step === 0 ? sellerProblem() : itemsProblem()
+    if (problem) return showProblem(problem)
+    goTo(step + 1)
   }
 
   // Asks before a purchase is joined to, or changes, another saved seller.
@@ -311,9 +476,9 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
   }
 
   const saveToDb = async () => {
-    const problem = validate()
+    const problem = sellerProblem() || itemsProblem()
     if (problem) {
-      setError(problem)
+      showProblem(problem)
       return null
     }
     setError(null)
@@ -323,6 +488,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
       const confirmed = await confirmSeller(payload)
       if (confirmed === false) {
         setError('پاشەکەوت نەکرا. تکایە زانیاری فرۆشیارەکە ڕاست بکەرەوە.')
+        setStep(0)
         return null
       }
       payload.sellerConfirmed = confirmed
@@ -347,24 +513,36 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
     const saved = await saveToDb()
     if (!saved) return
     flash(`کڕینی ژمارە ${saved.invoiceNumber} بە سەرکەوتوویی پاشەکەوت کرا`, 3500)
-    loadForm(getInitialForm())
+    loadForm(blankForm())
     fetchNextId()
   }
 
   const handlePrint = async () => {
     if (isLoading) return
+    const isNew = !formData.invoiceNumber
     const saved = await saveToDb()
     if (!saved) return
-    loadForm(toForm(saved))
+    loadForm(toForm(saved), 2)
+    setNewAfterPrint(isNew)
     fetchNextId()
     flash('پاشەکەوت کرا - چاپ دەکرێتەوە')
     setPrintData(saved)
     setShowPrintModal(true)
   }
 
+  // After printing a new purchase the form is ready for the next customer
+  const closePrint = () => {
+    setShowPrintModal(false)
+    if (newAfterPrint) {
+      setNewAfterPrint(false)
+      loadForm(blankForm())
+      fetchNextId()
+    }
+  }
+
   const handleClear = async () => {
     if (isDirty && !(await appConfirm('گۆڕانکاری پاشەکەوت نەکراو هەیە. دەتەوێت فۆرمەکە بەتاڵ بکەیتەوە؟'))) return
-    loadForm(getInitialForm())
+    loadForm(blankForm())
     fetchNextId()
     flash('فۆرمەکە بەتاڵ کرایەوە', 1500)
   }
@@ -388,7 +566,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
         if (direction === 'next' && formData.invoiceNumber) {
           // After the last record go back to a new form
           if (isDirty && !(await appConfirm('گۆڕانکاری پاشەکەوت نەکراو هەیە. دەتەوێت بەبێ پاشەکەوتکردن بەردەوام بیت؟'))) return
-          loadForm(getInitialForm())
+          loadForm(blankForm())
           fetchNextId()
         } else flash('لەم لایە هیچ کڕینێک نییە', 1800)
       }
@@ -423,18 +601,26 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
     if (e.key !== 'Enter') return
     if (['BUTTON', 'TEXTAREA'].includes(e.target.tagName)) return
     if (e.target.dataset?.noenter) return
+    const main = mainRef.current
+    if (!main?.contains(e.target)) return
     e.preventDefault()
-    const selector = 'input[type="text"]:not([disabled]), input[type="number"]:not([disabled]), input:not([type]):not([disabled]), select:not([disabled])'
-    const els = Array.from(e.currentTarget.querySelectorAll(selector))
-    const index = els.indexOf(e.target)
-    if (index > -1 && index < els.length - 1) {
-      els[index + 1].focus()
-      els[index + 1].select?.()
+    const item = step === 1 && formData.items.find((it) => it.id === openId)
+    if (item && e.target.dataset.weight) {
+      // Enter on an empty new piece = no more pieces
+      if (isEmptyItem(item) && formData.items.some((it) => num(it.weight) > 0)) return goNext()
+      // The price is already there, so the weight alone finishes the piece
+      if (num(item.weight) > 0 && item.priceAuto && num(item.price) > 0) return addItem(item.metal)
     }
+    const els = [...main.querySelectorAll('input[type="text"]:not([disabled]):not([data-skip])')]
+    const next = els.find((el) => e.target.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+    if (next) {
+      next.focus()
+      next.select?.()
+    } else if (step === 0) goNext()
+    else if (item && num(item.weight) > 0) addItem(item.metal)
   }
 
-  const s = formData.seller
-  const store = formData.previousStore
+  const money = formData.currency === 'USD' ? '$' : 'دینار'
 
   return (
     <div className="h-full flex flex-col bg-gray-50 overflow-hidden" dir="rtl" onKeyDown={handleKeyDown}>
@@ -456,11 +642,6 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
         </div>
       )}
 
-      <datalist id="pf-item-types">
-        {[...new Set([...ITEM_TYPES, ...(suggestions.types || [])])].map((t) => (
-          <option key={t} value={t} />
-        ))}
-      </datalist>
       <datalist id="pf-stores">
         {(suggestions.stores || []).map((t) => (
           <option key={t} value={t} />
@@ -469,179 +650,188 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
 
       <div className="flex-1 flex overflow-hidden">
         {/* ================= MAIN ================= */}
-        <div className="w-[75%] h-full overflow-y-auto p-6 space-y-6">
-          {/* ---------- SELLER ---------- */}
-          <section className="space-y-3">
-            <h2 className="text-xl font-black text-blue-800 flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <User size={24} /> زانیاری فرۆشیار
-              </span>
-              {s.id ? (
-                <span className="flex items-center gap-2">
-                  <span className="text-sm font-bold bg-green-100 text-green-800 px-3 py-1 rounded-full flex items-center gap-1">
-                    <UserCheck size={16} /> فرۆشیاری تۆمارکراو
-                    {s.purchaseCount ? ` — ${s.purchaseCount} کڕینی پێشوو` : ''}
+        <div className="flex-1 min-w-0 h-full flex flex-col">
+          {/* The steps, and one clear next action */}
+          <nav className="bg-white border-b border-gray-200 px-3 py-2 flex items-stretch gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => goTo(step - 1)}
+              disabled={step === 0}
+              title="گەڕانەوە"
+              aria-label="گەڕانەوە"
+              className="px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl disabled:opacity-40 disabled:hover:bg-gray-100"
+            >
+              <ChevronRight size={24} />
+            </button>
+            {STEPS.map((st, i) => {
+              const Icon = st.icon
+              const done = i === 0 ? !sellerProblem() : i === 1 ? !itemsProblem() : false
+              return (
+                <button
+                  key={st.label}
+                  type="button"
+                  onClick={() => goTo(i)}
+                  aria-current={step === i ? 'step' : undefined}
+                  className={`flex-1 min-w-0 flex items-center justify-center gap-2 py-2.5 rounded-xl font-black text-lg border-2 ${
+                    step === i
+                      ? 'bg-blue-50 border-blue-700 text-blue-800'
+                      : done
+                        ? 'bg-green-50 border-green-300 text-green-800 hover:bg-green-100'
+                        : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {done && step !== i ? <CheckCircle size={22} /> : <Icon size={22} />}
+                  <span>
+                    {i + 1}. {st.label}
                   </span>
-                  <button
-                    type="button"
-                    onClick={clearSeller}
-                    className="text-sm font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded-full flex items-center gap-1"
-                  >
-                    <UserPlus size={16} /> فرۆشیاری نوێ
-                  </button>
-                </span>
-              ) : null}
-            </h2>
-
-            <div className="bg-white p-4 rounded-xl border shadow-sm border-r-blue-600 border-r-4 space-y-4">
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 content-start">
-                  <SellerNameInput value={s.fullName} onChange={(v) => setSeller('fullName', v)} onSelect={selectSeller} />
-                  <Input label="ژمارەی ناسنامە / کارت" val={s.idNumber} fn={(v) => setSeller('idNumber', v)} dir="ltr" />
-                  <Input label="ناونیشان" val={s.address} fn={(v) => setSeller('address', v)} />
-                  <Input label="پیشە" val={s.job} fn={(v) => setSeller('job', v)} />
-                </div>
-                <PhoneList phones={s.phones} onChange={(v) => setSeller('phones', v)} />
-              </div>
-
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-dashed">
-                <ImageField label="وێنەی فرۆشیار" icon={Camera} value={s.personPhoto} onChange={(v) => setSeller('personPhoto', v)} />
-                <ImageField label="ناسنامە (ڕووی پێشەوە)" icon={IdCard} value={s.idFront} onChange={(v) => setSeller('idFront', v)} />
-                <ImageField label="ناسنامە (ڕووی دواوە)" icon={IdCard} value={s.idBack} onChange={(v) => setSeller('idBack', v)} />
-                <ImageField label="پەنجەمۆر" icon={Fingerprint} value={s.fingerprint} onChange={(v) => setSeller('fingerprint', v)} />
-              </div>
-            </div>
-          </section>
-
-          {/* ---------- PREVIOUS STORE ---------- */}
-          <section className="space-y-3">
-            <h2 className="text-xl font-black text-purple-800 flex items-center gap-2">
-              <Store size={24} /> ئەو دوکانەی فرۆشیار پێشتر لێی کڕیوە
-            </h2>
-            <div className="bg-purple-50 p-4 rounded-xl border shadow-sm border-r-purple-600 border-r-4">
-              <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-                <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4 content-start">
-                  <Input label="ناوی دوکان" val={store.name} fn={(v) => setStore('name', v)} list="pf-stores" />
-                  <Input label="مۆبایلی دوکان" val={store.phone} fn={(v) => setStore('phone', v)} dir="ltr" />
-                  <Input label="ناونیشانی دوکان" val={store.address} fn={(v) => setStore('address', v)} />
-                  <Input label="ژمارەی پسوولەی کۆن" val={store.receiptNumber} fn={(v) => setStore('receiptNumber', v)} dir="ltr" />
-                </div>
-                <ImageField label="وێنەی پسوولەی کۆن" icon={FileText} value={store.image} onChange={(v) => setStore('image', v)} height="h-28" />
-              </div>
-            </div>
-          </section>
-
-          {/* ---------- ITEMS ---------- */}
-          <section className="space-y-3 pb-10">
-            <h2 className="text-xl font-black text-amber-700 flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <Gem size={24} /> پارچەکان ({formData.items.length})
-              </span>
-              <span className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => addItem('gold')}
-                  className="flex items-center gap-1 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-black shadow-sm"
-                >
-                  <Plus size={16} /> پارچەی ئاڵتوون
+                  {i === 1 && totals.count > 0 && (
+                    <span className={`px-2 rounded-full text-sm bg-white border`}>
+                      {totals.count}
+                    </span>
+                  )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => addItem('silver')}
-                  className="flex items-center gap-1 px-4 py-2 bg-slate-500 hover:bg-slate-600 text-white rounded-lg text-sm font-black shadow-sm"
-                >
-                  <Plus size={16} /> پارچەی زیو
-                </button>
-              </span>
-            </h2>
-
-            {formData.items.map((item, index) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                index={index}
-                currency={formData.currency}
-                onChange={(f, v) => setItem(item.id, f, v)}
-                onDuplicate={() => duplicateItem(item.id)}
-                onRemove={() => removeItem(item.id)}
-              />
-            ))}
-
-            <div className="flex gap-2">
+              )
+            })}
+            {step < 2 ? (
               <button
                 type="button"
-                onClick={() => addItem('gold')}
-                className="flex-1 flex items-center justify-center gap-2 py-3 border-2 border-dashed border-amber-400 text-amber-700 hover:bg-amber-50 rounded-xl font-black"
+                onClick={goNext}
+                className="w-48 shrink-0 flex items-center justify-center gap-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-black text-lg"
               >
-                <Plus size={18} /> زیادکردنی پارچەی ئاڵتوون
+                دواتر <ChevronLeft size={24} />
               </button>
-              <button
-                type="button"
-                onClick={() => addItem('silver')}
-                className="flex-1 flex items-center justify-center gap-2 py-3 border-2 border-dashed border-slate-400 text-slate-700 hover:bg-slate-50 rounded-xl font-black"
-              >
-                <Plus size={18} /> زیادکردنی پارچەی زیو
-              </button>
-            </div>
-          </section>
-        </div>
-
-        {/* ================= SIDEBAR ================= */}
-        <div className="w-[25%] h-full overflow-y-auto bg-white border-r border-gray-200 p-4 shadow-sm flex flex-col gap-5 font-bold">
-          <div className="pb-4 border-b border-gray-200">
-            <h3 className="font-black text-gray-800 text-sm flex items-center gap-2 mb-3">
-              <FileText className="text-blue-600" size={16} />
-              {formData.invoiceNumber ? `دەستکاری کڕینی #${formData.invoiceNumber}` : 'کڕینی نوێ'}
-              {isDirty && <span className="text-xs text-orange-600 font-bold">(پاشەکەوت نەکراوە)</span>}
-            </h3>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleClear}
-                className="p-2.5 bg-gray-600 hover:bg-gray-700 text-white rounded-lg"
-                title="نوێ / بەتاڵکردنەوە"
-              >
-                <RotateCcw size={20} />
-              </button>
+            ) : (
               <button
                 type="button"
                 onClick={handlePrint}
                 disabled={isLoading}
-                className="p-2.5 bg-gray-800 hover:bg-black text-white rounded-lg disabled:opacity-60"
-                title="پاشەکەوت و چاپکردن"
+                className="w-48 shrink-0 flex items-center justify-center gap-2 bg-green-700 hover:bg-green-800 text-white rounded-xl font-black text-lg disabled:opacity-60"
               >
-                <Printer size={20} />
+                <Printer size={22} /> پاشەکەوت و چاپ
               </button>
+            )}
+          </nav>
+
+          <div ref={mainRef} className="flex-1 overflow-y-auto p-3">
+            <div className="min-h-full flex flex-col">
+              {step === 0 && (
+                <SellerStep
+                  seller={formData.seller}
+                  onField={setSeller}
+                  onSelect={selectSeller}
+                  onClear={clearSeller}
+                  invalid={invalid?.field}
+                  isActive={isActive && !showFields}
+                />
+              )}
+              {step === 1 && (
+                <ItemsStep
+                  items={formData.items}
+                  openId={openId}
+                  setOpenId={setOpenId}
+                  currency={formData.currency}
+                  suggestions={suggestions}
+                  autoCode={autoCode}
+                  invalid={invalid?.itemId}
+                  onItem={setItem}
+                  onAdd={addItem}
+                  onDuplicate={duplicateItem}
+                  onRemove={removeItem}
+                />
+              )}
+              {step === 2 && (
+                <FinishStep
+                  form={formData}
+                  autoCode={autoCode}
+                  onStore={setStore}
+                  onNote={(v) => setField('note', v)}
+                  goTo={goTo}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ================= SIDEBAR ================= */}
+        <aside className="w-72 shrink-0 h-full overflow-y-auto bg-white border-r border-gray-200 p-4 flex flex-col gap-4 font-bold">
+          <div className="space-y-3">
+            <h3 className="font-black text-gray-900 flex items-center gap-2 flex-wrap">
+              <FileText className="text-blue-700" size={18} />
+              {formData.invoiceNumber ? `دەستکاری کڕینی ${formData.invoiceNumber}` : 'کڕینی نوێ'}
+              {isDirty && <span className="text-xs text-orange-700 font-bold">(پاشەکەوت نەکراوە)</span>}
+            </h3>
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={handleSave}
-                disabled={isLoading}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm disabled:opacity-60"
+                onClick={handleClear}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg font-black"
               >
-                <Save size={18} /> {isLoading ? 'پاشەکەوت دەکرێت...' : 'پاشەکەوتکردن'}
+                <Plus size={18} /> کڕینی نوێ
               </button>
+              {canEditFields && (
+                <button
+                  type="button"
+                  onClick={() => setShowFields(true)}
+                  title="نیشاندان و شاردنەوەی خانەکان"
+                  aria-label="نیشاندان و شاردنەوەی خانەکان"
+                  className="px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg"
+                >
+                  <Settings size={20} />
+                </button>
+              )}
             </div>
-            <p className="text-[11px] text-gray-400 mt-2">کورتەڕێی پاشەکەوتکردن: Ctrl + S</p>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isLoading}
+              title="Ctrl + S"
+              className="w-full flex items-center justify-center gap-2 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-black disabled:opacity-60"
+            >
+              <Save size={18} /> {isLoading ? 'پاشەکەوت دەکرێت...' : 'پاشەکەوتکردن'}
+            </button>
           </div>
 
-          <div className="space-y-4">
+          {/* Totals */}
+          <div className="border-t pt-4 space-y-2">
+            <h3 className="font-black text-gray-900 flex items-center gap-2">
+              <Scale size={18} className="text-amber-700" /> پوختە
+            </h3>
+            <SummaryRow label="ژمارەی پارچەکان" value={totals.count} />
+            {(show('item.gold') || totals.gold > 0) && (
+              <SummaryRow label="کێشی ئاڵتوون" value={fmtWeight(totals.gold)} color="text-amber-900 bg-amber-50 border-amber-200" />
+            )}
+            {(show('item.silver') || totals.silver > 0) && (
+              <SummaryRow label="کێشی زیو" value={fmtWeight(totals.silver)} color="text-slate-800 bg-slate-50 border-slate-200" />
+            )}
+            {show('item.total') && (
+              <div className="p-3 rounded-xl bg-green-50 border-2 border-green-200 text-center">
+                <div className="text-sm text-green-800 font-black mb-1">کۆی پارەی دراو بە فرۆشیار</div>
+                <div className="text-2xl font-black text-green-900">
+                  <span className="font-mono">{totals.amount.toLocaleString('en-US')}</span> {money}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t pt-4 space-y-3">
             <div>
-              <label className="block text-base font-black text-gray-800 mb-1">ژمارەی کڕین</label>
+              <span className="block font-black text-gray-900 mb-1">ژمارەی کڕین</span>
               <div className="flex items-center gap-1">
-                <button onClick={() => handleNavigate('prev')} className="p-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700" title="پێشوو">
+                <button type="button" onClick={() => handleNavigate('prev')} className="p-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700" title="پێشوو">
                   <ChevronRight size={20} />
                 </button>
                 <input
                   value={searchId}
                   data-noenter="1"
-                  onChange={(e) => setSearchId(e.target.value.replace(/\D/g, ''))}
+                  aria-label="ژمارەی کڕین"
+                  onChange={(e) => setSearchId(toLatin(e.target.value).replace(/\D/g, ''))}
                   onKeyDown={handleManualSearch}
                   onFocus={(e) => e.target.select()}
                   placeholder={String(nextId)}
-                  className="w-full p-2 bg-gray-100 border rounded text-center font-mono font-bold text-blue-800 text-lg focus:bg-white focus:ring-2 focus:ring-blue-400 outline-none"
+                  className="w-full min-w-0 p-2 bg-gray-100 border rounded-lg text-center font-mono font-bold text-blue-800 text-lg focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                 />
                 <button
+                  type="button"
                   onClick={() => handleNavigate('next')}
                   disabled={!formData.invoiceNumber}
                   className="p-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700 disabled:opacity-50"
@@ -652,299 +842,50 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive }) {
               </div>
             </div>
 
-            <div>
-              <label className="block text-base font-black text-gray-800 mb-1">بەروار</label>
-              <input
-                type="date"
-                value={formData.date?.slice(0, 10) || ''}
-                onChange={(e) => {
-                  const val = e.target.value
-                  if (!val) return
-                  const time = formData.date?.includes('T') ? formData.date.split('T')[1].slice(0, 5) : getLocalDatetime().slice(11, 16)
-                  setField('date', `${val}T${time}`)
-                }}
-                className="w-full p-2 border border-gray-300 rounded text-sm outline-none focus:ring-1 focus:ring-blue-500 font-mono"
-              />
-            </div>
+            {show('purchase.date') && (
+              <label className="block">
+                <span className="block font-black text-gray-900 mb-1">بەروار</span>
+                <input
+                  type="date"
+                  value={formData.date?.slice(0, 10) || ''}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    if (!val) return
+                    const time = formData.date?.includes('T') ? formData.date.split('T')[1].slice(0, 5) : getLocalDatetime().slice(11, 16)
+                    setFormData((p) => ({ ...p, date: `${val}T${time}`, dateManual: true }))
+                  }}
+                  className="w-full p-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                />
+              </label>
+            )}
 
-            <div>
-              <label className="block text-base font-black text-gray-800 mb-1">دراو</label>
-              <select
-                value={formData.currency}
-                onChange={(e) => setField('currency', e.target.value)}
-                className="w-full p-2 border border-gray-300 rounded text-sm outline-none focus:ring-1 focus:ring-blue-500 font-bold"
-              >
-                <option value="IQD">دیناری عێراقی (IQD)</option>
-                <option value="USD">دۆلاری ئەمریکی (USD)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Totals */}
-          <div className="border-t pt-4 space-y-2">
-            <h3 className="font-black text-gray-800 flex items-center gap-2">
-              <Scale size={18} className="text-amber-600" /> پوختە
-            </h3>
-            <SummaryRow label="ژمارەی پارچەکان" value={totals.count} />
-            <SummaryRow label="کێشی ئاڵتوون" value={fmtWeight(totals.gold)} color="text-amber-700 bg-amber-50 border-amber-200" />
-            <SummaryRow label="کێشی زیو" value={fmtWeight(totals.silver)} color="text-slate-700 bg-slate-50 border-slate-200" />
-            <div className="mt-2 p-3 rounded-xl bg-green-50 border-2 border-green-200 text-center">
-              <div className="text-xs text-green-700 font-black mb-1">کۆی پارەی دراو بە فرۆشیار</div>
-              <div className="text-2xl font-black text-green-800 font-mono" dir="ltr">
-                {totals.amount.toLocaleString('en-US')} {formData.currency === 'USD' ? '$' : 'IQD'}
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t pt-4">
-            <label className="block text-base font-black text-gray-800 mb-2 flex items-center gap-2">
-              <FileText size={16} className="text-gray-600" /> تێبینییەکان
-            </label>
-            <textarea
-              value={formData.note}
-              onChange={(e) => setField('note', e.target.value)}
-              rows={4}
-              className="w-full p-3 bg-yellow-50 border border-yellow-200 rounded-lg outline-none focus:ring-2 focus:ring-yellow-400 resize-none text-sm text-gray-800 font-medium"
-              placeholder="تێبینی زیاتر لێرە بنووسە..."
-            />
-          </div>
-        </div>
-      </div>
-
-      <PurchasePrintModal
-        isOpen={showPrintModal}
-        onClose={() => setShowPrintModal(false)}
-        data={printData}
-        settings={settings}
-      />
-    </div>
-  )
-}
-
-// =====================================================
-// Seller name with search in saved sellers
-// =====================================================
-function SellerNameInput({ value, onChange, onSelect }) {
-  const [results, setResults] = useState([])
-  const [open, setOpen] = useState(false)
-  const timer = useRef(null)
-  const lastQuery = useRef('')
-
-  const search = useCallback((q) => {
-    clearTimeout(timer.current)
-    timer.current = setTimeout(async () => {
-      lastQuery.current = q
-      if (!q || q.trim().length < 1) return setResults([])
-      try {
-        const r = await window.api.searchSellers(q)
-        if (lastQuery.current === q) setResults(r || [])
-      } catch (e) {
-        console.error(e)
-      }
-    }, 250)
-  }, [])
-
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  return (
-    <div className="relative">
-      <label className="block text-base font-black text-gray-900 mb-1">
-        ناوی تەواو <span className="text-red-500">*</span>
-      </label>
-      <input
-        type="text"
-        value={value || ''}
-        onChange={(e) => {
-          onChange(e.target.value)
-          search(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => {
-          setOpen(true)
-          if (value) search(value)
-        }}
-        onBlur={() => setTimeout(() => setOpen(false), 200)}
-        autoComplete="off"
-        placeholder="ناو یان ژمارەی مۆبایل بنووسە بۆ گەڕان..."
-        className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none text-gray-900 font-bold"
-      />
-      {open && results.length > 0 && (
-        <ul className="absolute z-50 top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-xl mt-1 max-h-72 overflow-y-auto">
-          {results.map((c) => (
-            <li
-              key={c.id}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                onSelect(c)
-                setOpen(false)
-              }}
-              className="p-2 hover:bg-blue-50 cursor-pointer border-b border-gray-50 flex items-center gap-3"
-            >
-              <div className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center">
-                {c.personPhoto ? (
-                  <img src={imgSrc(c.personPhoto)} className="w-full h-full object-cover" />
-                ) : (
-                  <User size={18} className="text-gray-400" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="font-bold text-gray-800 text-sm truncate">{c.fullName}</div>
-                <div className="text-xs text-gray-500 font-mono truncate" dir="ltr">
-                  {(c.phones || []).join(' , ')}
+            {show('purchase.currency') && (
+              <div>
+                <span className="block font-black text-gray-900 mb-1">دراو</span>
+                <div className="flex bg-gray-100 rounded-lg p-1">
+                  {[
+                    ['IQD', 'دینار'],
+                    ['USD', 'دۆلار']
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={formData.currency === id}
+                      onClick={() => setField('currency', id)}
+                      className={`flex-1 py-2 rounded-md font-black ${formData.currency === id ? 'bg-blue-700 text-white' : 'text-gray-700 hover:bg-gray-200'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
-              {c.purchaseCount > 0 && (
-                <span className="text-[11px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold shrink-0">
-                  {c.purchaseCount} کڕین
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-// =====================================================
-// One gold / silver piece
-// =====================================================
-function ItemCard({ item, index, currency, onChange, onDuplicate, onRemove }) {
-  const isGold = item.metal === 'gold'
-  const border = isGold ? 'border-r-amber-500 bg-amber-50/40' : 'border-r-slate-500 bg-slate-50'
-  const unitLabel = item.unit === 'kg' ? 'کیلۆ' : 'گرام'
-
-  return (
-    <div className={`p-4 rounded-xl border shadow-sm border-r-4 ${border}`}>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-3">
-          <span className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-black ${isGold ? 'bg-amber-500' : 'bg-slate-500'}`}>
-            {index + 1}
-          </span>
-          <div className="flex bg-white rounded-lg p-1 border">
-            <button
-              type="button"
-              onClick={() => onChange('metal', 'gold')}
-              className={`px-4 py-1 rounded-md text-sm font-black ${isGold ? 'bg-amber-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-            >
-              ئاڵتوون
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange('metal', 'silver')}
-              className={`px-4 py-1 rounded-md text-sm font-black ${!isGold ? 'bg-slate-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-            >
-              زیو
-            </button>
+            )}
           </div>
-        </div>
-        <div className="flex gap-1">
-          <button type="button" onClick={onDuplicate} className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg" title="کۆپیکردنی پارچە">
-            <Copy size={18} />
-          </button>
-          <button type="button" onClick={onRemove} className="p-2 text-red-600 hover:bg-red-100 rounded-lg" title="سڕینەوەی پارچە">
-            <Trash2 size={18} />
-          </button>
-        </div>
+        </aside>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-3">
-        <Input label="جۆری پارچە" val={item.type} fn={(v) => onChange('type', v)} list="pf-item-types" />
-        <div>
-          <label className="block text-base font-black text-gray-900 mb-1">{isGold ? 'عەیار' : 'پاکی'}</label>
-          <input
-            type="text"
-            list={`pf-karat-${item.metal}`}
-            value={item.karat || ''}
-            onChange={(e) => onChange('karat', e.target.value)}
-            className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none font-bold bg-white"
-            dir="ltr"
-          />
-          <datalist id={`pf-karat-${item.metal}`}>
-            {KARATS[item.metal].map((k) => (
-              <option key={k} value={k} />
-            ))}
-          </datalist>
-        </div>
-        <div>
-          <label className="block text-base font-black text-gray-900 mb-1 flex items-center gap-1">
-            <Hash size={14} /> کۆد
-          </label>
-          <input
-            type="text"
-            value={item.code || ''}
-            onChange={(e) => onChange('code', e.target.value)}
-            className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none font-mono font-bold bg-white"
-            dir="ltr"
-          />
-        </div>
-        <div>
-          <label className="block text-base font-black text-gray-900 mb-1">
-            کێش <span className="text-red-500">*</span>
-          </label>
-          <div className="flex">
-            <input
-              type="number"
-              min="0"
-              step="0.001"
-              value={item.weight}
-              onChange={(e) => onChange('weight', e.target.value)}
-              onFocus={(e) => e.target.select()}
-              className="w-full min-w-0 p-2 border border-gray-300 rounded-r-lg text-sm focus:ring-2 focus:ring-amber-500 outline-none font-mono font-black bg-white"
-              dir="ltr"
-            />
-            <select
-              value={item.unit}
-              onChange={(e) => onChange('unit', e.target.value)}
-              className="p-2 border border-r-0 border-gray-300 rounded-l-lg text-xs font-bold bg-gray-100 outline-none"
-            >
-              <option value="g">گرام</option>
-              <option value="kg">کیلۆ</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label className="block text-base font-black text-gray-900 mb-1">نرخی هەر {unitLabel}</label>
-          <input
-            type="number"
-            min="0"
-            value={item.price}
-            onChange={(e) => onChange('price', e.target.value)}
-            onFocus={(e) => e.target.select()}
-            className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-600 outline-none font-mono font-bold bg-white"
-            dir="ltr"
-          />
-        </div>
-        <div>
-          <label className="block text-base font-black text-gray-900 mb-1">بڕی پارە ({currency === 'USD' ? '$' : 'IQD'})</label>
-          <input
-            type="number"
-            min="0"
-            value={item.total}
-            onChange={(e) => onChange('total', e.target.value)}
-            onFocus={(e) => e.target.select()}
-            className="w-full p-2 border-2 border-green-300 rounded-lg text-sm focus:ring-2 focus:ring-green-600 outline-none font-mono font-black bg-green-50"
-            dir="ltr"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-3">
-        <div className="lg:col-span-3">
-          <label className="block text-sm font-black text-gray-800 mb-1">وێنەکانی پارچە</label>
-          <ImageGallery images={item.images} onChange={(imgs) => onChange('images', imgs)} />
-        </div>
-        <div>
-          <label className="block text-sm font-black text-gray-800 mb-1">تێبینی پارچە</label>
-          <textarea
-            value={item.note || ''}
-            onChange={(e) => onChange('note', e.target.value)}
-            rows={3}
-            className="w-full p-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 resize-none bg-white"
-            placeholder="نموونە: شکاوە، بەردی تێدایە..."
-          />
-        </div>
-      </div>
+      {showFields && isActive && <FieldsModal onClose={() => setShowFields(false)} />}
+      <PurchasePrintModal isOpen={showPrintModal} onClose={closePrint} data={printData} settings={settings} />
     </div>
   )
 }
@@ -953,24 +894,7 @@ function SummaryRow({ label, value, color = 'text-gray-800 bg-gray-50 border-gra
   return (
     <div className={`flex items-center justify-between px-3 py-2 rounded-lg border ${color}`}>
       <span className="text-sm font-bold">{label}</span>
-      <span className="font-black font-mono" dir="ltr">
-        {value}
-      </span>
-    </div>
-  )
-}
-
-function Input({ label, val, fn, ...props }) {
-  return (
-    <div>
-      <label className="block text-base font-black text-gray-900 mb-1">{label}</label>
-      <input
-        type="text"
-        value={val || ''}
-        onChange={(e) => fn(e.target.value)}
-        className="w-full p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none text-gray-900 font-medium bg-white"
-        {...props}
-      />
+      <span className="font-black">{value}</span>
     </div>
   )
 }

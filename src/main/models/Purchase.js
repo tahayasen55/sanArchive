@@ -79,6 +79,20 @@ function parsePurchase(row) {
   }
 }
 
+/** Gives a code ("<purchase number>-<n>") to new items that were left without one. */
+function fillCodes(items, sourceItems, invoiceNumber) {
+  const wanted = new Set((sourceItems || []).filter((it) => it.autoCode).map((it) => it.id))
+  const used = new Set(items.map((it) => it.code).filter(Boolean))
+  items.forEach((it, index) => {
+    if (it.code || !wanted.has(it.id)) return
+    let n = index + 1
+    while (used.has(`${invoiceNumber}-${n}`)) n++
+    it.code = `${invoiceNumber}-${n}`
+    used.add(it.code)
+  })
+  return items
+}
+
 function cleanItems(items) {
   if (!Array.isArray(items)) return []
   return items
@@ -208,8 +222,8 @@ function resolveSeller(sellerInput, { updateMaster }) {
   return { ...snapshot, id: sellerId }
 }
 
-function buildRow(data, seller) {
-  const items = cleanItems(data.items)
+function buildRow(data, seller, invoiceNumber) {
+  const items = fillCodes(cleanItems(data.items), data.items, invoiceNumber)
   const previousStore = cleanStore(data.previousStore)
 
   let gold = 0
@@ -360,8 +374,8 @@ export const addPurchase = (data) => {
   assertSellerConfirmed(data)
   const tx = db.transaction(() => {
     const seller = resolveSeller(data.seller || {}, { updateMaster: true })
-    const row = buildRow(data, seller)
     const invoiceNumber = getNextPurchaseId()
+    const row = buildRow(data, seller, invoiceNumber)
     db.prepare(
       `INSERT INTO purchases (invoiceNumber, date, currency, sellerId, sellerName, sellerPhones, sellerIdNumber,
         seller, previousStore, items, itemCodes, itemCount, totalGoldWeight, totalSilverWeight, totalAmount,
@@ -384,7 +398,7 @@ export const updatePurchase = (data) => {
 
   const tx = db.transaction(() => {
     const seller = resolveSeller(data.seller || {}, { updateMaster: false })
-    const row = buildRow({ ...data, creatorName: data.creatorName || old.creatorName }, seller)
+    const row = buildRow({ ...data, creatorName: data.creatorName || old.creatorName }, seller, old.invoiceNumber)
     db.prepare(
       `UPDATE purchases SET date=@date, currency=@currency, sellerId=@sellerId, sellerName=@sellerName,
         sellerPhones=@sellerPhones, sellerIdNumber=@sellerIdNumber, seller=@seller, previousStore=@previousStore,
@@ -410,15 +424,20 @@ export function deletePurchase(id) {
   return { success: true }
 }
 
-/** Distinct item types already used, for suggestions in the form. */
+/** Item types, stores and the last price of every karat already used, for suggestions in the form. */
 export function getItemSuggestions() {
   const types = new Set()
   const stores = new Set()
-  const rows = db.prepare('SELECT items, previousStore FROM purchases ORDER BY invoiceNumber DESC LIMIT 500').all()
+  const lastPrices = {}
+  const rows = db.prepare('SELECT items, previousStore, currency FROM purchases ORDER BY invoiceNumber DESC LIMIT 500').all()
   rows.forEach((r) => {
-    safeJSON(r.items, []).forEach((it) => it.type && types.add(it.type))
+    safeJSON(r.items, []).forEach((it) => {
+      if (it.type) types.add(it.type)
+      const key = [it.metal, it.karat, it.unit, r.currency].join('|')
+      if (num(it.price) > 0 && !lastPrices[key]) lastPrices[key] = it.price
+    })
     const s = safeJSON(r.previousStore, {})
     if (s.name) stores.add(s.name)
   })
-  return { types: [...types], stores: [...stores] }
+  return { types: [...types], stores: [...stores], lastPrices }
 }

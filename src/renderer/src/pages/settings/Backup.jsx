@@ -1,17 +1,18 @@
 import { useState, useEffect } from 'react'
 import { Database, Download, Upload, RefreshCw, AlertTriangle, CheckCircle, Loader2, KeyRound, Ban, User } from 'lucide-react'
 import { useLanguage } from '../../context/LanguageContext'
+import { useFields } from '../../context/FieldsContext'
 import { appAlert, appConfirm } from '../../components/DialogHost'
 
 const TABLE_LABELS = {
   purchases: 'کڕینەکان',
   sellers: 'فرۆشیاران',
-  expenses: 'خەرجییەکان',
   settings: 'ڕێکخستنەکان'
 }
 
 export default function Backup() {
   const { t } = useLanguage()
+  const fields = useFields()
   const [tables, setTables] = useState([])
   const [scope, setScope] = useState('all')
   
@@ -94,6 +95,7 @@ export default function Backup() {
     try {
       const res = await window.api.restoreBackup(scope)
       if (res.success) {
+        fields.reload()
         showMsg('success', t('backup.success'))
         setActiveCard(null) 
       }

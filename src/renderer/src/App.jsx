@@ -139,6 +139,11 @@ function App() {
               injectedProps.onSaveSuccess = handleSaveSuccess
             }
 
+            // The gear that shows / hides fields is for users who may open the settings
+            if (tab.id === 'new-purchase') {
+              injectedProps.canEditFields = currentUser.allowedRoutes.includes('system-settings')
+            }
+
             // 3. Special case for Settings
             if (tab.id === 'system-settings') {
               injectedProps.onSettingsChange = fetchSettings

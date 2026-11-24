@@ -12,6 +12,20 @@ const api = {
     return () => ipcRenderer.removeListener('update:state', listener)
   },
 
+  // Fingerprint reader
+  startFingerprint: () => ipcRenderer.invoke('fingerprint:start'),
+  stopFingerprint: () => ipcRenderer.invoke('fingerprint:stop'),
+  onFingerprint: ({ state, image }) => {
+    const onState = (_, s) => state(s)
+    const onImage = (_, img) => image(img)
+    ipcRenderer.on('fingerprint:state', onState)
+    ipcRenderer.on('fingerprint:image', onImage)
+    return () => {
+      ipcRenderer.removeListener('fingerprint:state', onState)
+      ipcRenderer.removeListener('fingerprint:image', onImage)
+    }
+  },
+
   // Auth
   login: (credentials) => ipcRenderer.invoke('db:login', credentials),
   verifyPassword: (creds) => ipcRenderer.invoke('db:verify-password', creds),
@@ -25,14 +39,9 @@ const api = {
   // Settings
   getSettings: () => ipcRenderer.invoke('db:get-settings'),
   updateSettings: (data) => ipcRenderer.invoke('db:update-settings', data),
+  updateFormSettings: (data) => ipcRenderer.invoke('db:update-form-settings', data),
   getSystemPrinters: () => ipcRenderer.invoke('system:get-printers'),
   openDataFolder: () => ipcRenderer.invoke('system:open-data-folder'),
-
-  // Expenses
-  getExpenses: (params) => ipcRenderer.invoke('db:get-expenses', params),
-  addExpense: (data) => ipcRenderer.invoke('db:add-expense', data),
-  updateExpense: (data) => ipcRenderer.invoke('db:update-expense', data),
-  deleteExpense: (id) => ipcRenderer.invoke('db:delete-expense', id),
 
   // Backup
   getBackupTables: () => ipcRenderer.invoke('backup:get-tables'),

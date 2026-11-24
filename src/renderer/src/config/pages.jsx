@@ -2,10 +2,9 @@
 import Dashboard from '../pages/Dashboard'
 import PurchaseForm from '../pages/Purchase/PurchaseForm'
 import Sellers from '../pages/Sellers'
-import Expenses from '../pages/settings/Expenses'
 import SystemSettings from '../pages/settings/SystemSettings'
 
-import { LayoutDashboard, ShoppingBag, Users as UsersIcon, Settings as SettingsIcon, Wallet } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, Users as UsersIcon, Settings as SettingsIcon } from 'lucide-react'
 
 // The "id" values are also used for user permissions (models/User.js)
 export const PAGES = [
@@ -31,14 +30,6 @@ export const PAGES = [
     component: <Sellers />,
     icon: UsersIcon,
     title: 'فرۆشیاران',
-    showInSidebar: true
-  },
-  {
-    id: 'expenses',
-    path: '/expenses',
-    component: <Expenses />,
-    icon: Wallet,
-    title: 'خەرجییەکان',
     showInSidebar: true
   },
   {

@@ -49,6 +49,22 @@ export const compressImage = (input, maxSize = 1600, quality = 0.85) =>
     reader.readAsDataURL(input)
   })
 
+/** Kurdish / Arabic digits become 0-9. */
+export const toLatin = (v) =>
+  String(v ?? '')
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+
+/** Keeps only a valid number while typing. In money a comma separates thousands, elsewhere it is the decimal point. */
+export const cleanNumber = (v, money = false) => {
+  let t = toLatin(v).replace(/٬/g, '').replace(/٫/g, '.')
+  t = money ? t.replace(/[,،]/g, '') : t.replace(/[,،]/g, '.')
+  t = t.replace(/[^\d.]/g, '')
+  const dot = t.indexOf('.')
+  if (dot > -1) t = t.slice(0, dot + 1) + t.slice(dot + 1).replace(/\./g, '')
+  return t.startsWith('.') ? `0${t}` : t
+}
+
 export const num = (v) => {
   const n = parseFloat(v)
   return Number.isFinite(n) ? n : 0

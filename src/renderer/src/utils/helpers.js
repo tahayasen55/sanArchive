@@ -117,22 +117,6 @@ export const METALS = {
   silver: { label: 'زیو', labelCkb: 'زیو', color: 'slate' }
 }
 
-export const KARATS = {
-  gold: ['24', '22', '21', '18', '14', '12'],
-  silver: ['999', '925', '900', '800']
-}
-
-export const ITEM_TYPES = [
-  'ئەنگوستیلە',
-  'بازن',
-  'ملوانکە',
-  'گوارە',
-  'ئەڵقە',
-  'تاقم',
-  'لیرە',
-  'شمش',
-  'کاتژمێر',
-  'خڵخاڵ',
-  'شکاو',
-  'هیتر'
-]
+// The same two purities for gold and silver
+export const KARATS = ['9999', '999']
+export const DEFAULT_KARAT = { gold: '9999', silver: '999' }

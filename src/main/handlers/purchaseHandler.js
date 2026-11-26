@@ -1,16 +1,5 @@
 import { ipcMain } from 'electron'
-import {
-  getPurchases,
-  getPurchaseById,
-  addPurchase,
-  checkPurchaseSeller,
-  updatePurchase,
-  deletePurchase,
-  getPrevPurchase,
-  getNextPurchase,
-  getNextPurchaseId,
-  getItemSuggestions
-} from '../models/Purchase'
+import { DOCS } from '../models/Purchase'
 import {
   getSellers,
   getSellerById,
@@ -34,17 +23,24 @@ const safe = (fn) => async (_, arg) => {
 }
 
 export function setupPurchaseHandlers() {
-  // --- PURCHASES ---
-  ipcMain.handle('db:get-purchases', safe((p) => getPurchases(p || {})))
-  ipcMain.handle('db:get-purchase', safe((id) => getPurchaseById(id)))
-  ipcMain.handle('db:check-purchase-seller', safe((d) => checkPurchaseSeller(d)))
-  ipcMain.handle('db:add-purchase', safe((d) => addPurchase(d)))
-  ipcMain.handle('db:update-purchase', safe((d) => updatePurchase(d)))
-  ipcMain.handle('db:delete-purchase', safe((id) => deletePurchase(id)))
-  ipcMain.handle('db:get-prev-purchase', safe((id) => getPrevPurchase(id)))
-  ipcMain.handle('db:get-next-purchase', safe((id) => getNextPurchase(id)))
-  ipcMain.handle('db:get-next-purchase-id', safe(() => getNextPurchaseId()))
-  ipcMain.handle('db:get-item-suggestions', safe(() => getItemSuggestions()))
+  // --- PURCHASES (buy) AND SALES (sell): the same actions on two tables ---
+  const actions = {
+    'get-purchases': (d) => (p) => d.getPurchases(p || {}),
+    'get-purchase': (d) => (id) => d.getPurchaseById(id),
+    'check-purchase-seller': (d) => (x) => d.checkPurchaseSeller(x),
+    'add-purchase': (d) => (x) => d.addPurchase(x),
+    'update-purchase': (d) => (x) => d.updatePurchase(x),
+    'delete-purchase': (d) => (id) => d.deletePurchase(id),
+    'get-prev-purchase': (d) => (id) => d.getPrevPurchase(id),
+    'get-next-purchase': (d) => (id) => d.getNextPurchase(id),
+    'get-next-purchase-id': (d) => () => d.getNextPurchaseId(),
+    'get-item-suggestions': (d) => () => d.getItemSuggestions()
+  }
+  Object.entries(actions).forEach(([action, make]) => {
+    // The old names stay for purchases
+    ipcMain.handle(`db:${action}`, safe(make(DOCS.buy)))
+    ipcMain.handle(`db:sell:${action}`, safe(make(DOCS.sell)))
+  })
 
   // --- SELLERS ---
   ipcMain.handle('db:get-sellers', safe((p) => getSellers(p || {})))

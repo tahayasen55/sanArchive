@@ -9,9 +9,11 @@ import {
   saveSellerImages
 } from './Seller'
 
-export function initPurchaseTable() {
+// Purchases and sales are kept in two tables with the same columns, so each has its own numbers.
+// CREATE TABLE IF NOT EXISTS never touches a table that already has data.
+const createDocTable = (table) => {
   db.exec(`
-    CREATE TABLE IF NOT EXISTS purchases (
+    CREATE TABLE IF NOT EXISTS ${table} (
       invoiceNumber INTEGER PRIMARY KEY AUTOINCREMENT,
       date TEXT,
       currency TEXT DEFAULT 'IQD',
@@ -33,8 +35,13 @@ export function initPurchaseTable() {
       updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `)
-  db.exec('CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date)')
-  db.exec('CREATE INDEX IF NOT EXISTS idx_purchases_seller ON purchases(sellerId)')
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_date ON ${table}(date)`)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_seller ON ${table}(sellerId)`)
+}
+
+export function initPurchaseTable() {
+  createDocTable('purchases')
+  createDocTable('sales')
 }
 
 // ---------- helpers ----------
@@ -138,306 +145,316 @@ function collectImages(p) {
   return list.filter(Boolean)
 }
 
-function validate(data) {
-  const name = String(data?.seller?.fullName || '').trim()
-  if (!name) throw new Error('تکایە ناوی فرۆشیار بنووسە')
-  const items = Array.isArray(data.items) ? data.items : []
-  const valid = items.filter((it) => num(it.weight) > 0)
-  if (valid.length === 0) throw new Error('تکایە لانیکەم یەک پارچە لەگەڵ کێشەکەی زیاد بکە')
-}
-
-/** What the user must confirm about the seller before this purchase can be saved. */
-export function checkPurchaseSeller(data) {
-  const old = data?.invoiceNumber ? getPurchaseById(data.invoiceNumber) : null
-  const previous = old ? { ...old.seller, id: old.sellerId || old.seller?.id } : null
-  return checkSellerConflict(data?.seller || {}, previous)
-}
-
-// Never trust the screen alone: without the user's answer to exactly this
-// conflict, nothing is saved.
-function assertSellerConfirmed(data) {
-  const conflict = checkPurchaseSeller(data)
-  if (!conflict) return
-  if (conflict.type === 'blocked') {
-    throw new Error(`ژمارەی ناسنامەکە هی "${conflict.saved.fullName}" ـە. تکایە ژمارەکە ڕاست بکەرەوە.`)
-  }
-  if (data.sellerConfirmed !== conflict.key) {
-    throw new Error(`تکایە دڵنیابەرەوە لە فرۆشیارەکە: "${conflict.saved.fullName}"`)
-  }
-}
-
-/**
- * Creates or updates the seller record and returns the seller snapshot that
- * will be stored inside the purchase.
- */
-function resolveSeller(sellerInput, { updateMaster }) {
-  const images = saveSellerImages(sellerInput)
-  const snapshot = {
-    fullName: String(sellerInput.fullName || '').trim(),
-    phones: normalizePhones(sellerInput.phones),
-    address: String(sellerInput.address || '').trim(),
-    job: String(sellerInput.job || '').trim(),
-    idNumber: String(sellerInput.idNumber || '').trim(),
-    ...images
+/** Everything a purchase or a sale can do. The two only differ in their table and their words. */
+function makeDocs({ table: T, name, person }) {
+  function validate(data) {
+    const name = String(data?.seller?.fullName || '').trim()
+    if (!name) throw new Error(`تکایە ناوی ${person} بنووسە`)
+    const items = Array.isArray(data.items) ? data.items : []
+    const valid = items.filter((it) => num(it.weight) > 0)
+    if (valid.length === 0) throw new Error('تکایە لانیکەم یەک پارچە لەگەڵ کێشەکەی زیاد بکە')
   }
 
-  let sellerId = sellerInput.id ? Number(sellerInput.id) : null
-  let existing = sellerId ? getSellerById(sellerId) : null
-  if (!existing) {
-    existing = findMatchingSeller(snapshot)
-    sellerId = existing ? existing.id : null
+  /** What the user must confirm about the seller before this purchase can be saved. */
+  function checkPurchaseSeller(data) {
+    const old = data?.invoiceNumber ? getPurchaseById(data.invoiceNumber) : null
+    const previous = old ? { ...old.seller, id: old.sellerId || old.seller?.id } : null
+    return checkSellerConflict(data?.seller || {}, previous)
   }
 
-  if (!existing) {
-    const r = db
-      .prepare(
-        `INSERT INTO sellers (fullName, phones, address, job, idNumber, personPhoto, idFront, idBack, fingerprint, note)
-         VALUES (@fullName, @phones, @address, @job, @idNumber, @personPhoto, @idFront, @idBack, @fingerprint, '')`
-      )
-      .run({ ...snapshot, phones: JSON.stringify(snapshot.phones) })
-    sellerId = Number(r.lastInsertRowid)
-  } else if (updateMaster) {
-    // Keep the newest information on the seller card. Never erase a picture
-    // or phone that already exists there.
-    const merged = {
-      id: existing.id,
-      // Found by ID number: keep the saved name, it is only changed on purpose
-      fullName: sellerInput.id ? snapshot.fullName || existing.fullName : existing.fullName,
-      phones: normalizePhones([...snapshot.phones, ...existing.phones]),
-      address: snapshot.address || existing.address,
-      job: snapshot.job || existing.job,
-      idNumber: snapshot.idNumber || existing.idNumber,
-      personPhoto: snapshot.personPhoto || existing.personPhoto,
-      idFront: snapshot.idFront || existing.idFront,
-      idBack: snapshot.idBack || existing.idBack,
-      fingerprint: snapshot.fingerprint || existing.fingerprint
+  // Never trust the screen alone: without the user's answer to exactly this
+  // conflict, nothing is saved.
+  function assertSellerConfirmed(data) {
+    const conflict = checkPurchaseSeller(data)
+    if (!conflict) return
+    if (conflict.type === 'blocked') {
+      throw new Error(`ژمارەی ناسنامەکە هی "${conflict.saved.fullName}" ـە. تکایە ژمارەکە ڕاست بکەرەوە.`)
     }
-    db.prepare(
-      `UPDATE sellers SET fullName=@fullName, phones=@phones, address=@address, job=@job,
-        idNumber=@idNumber, personPhoto=@personPhoto, idFront=@idFront, idBack=@idBack,
-        fingerprint=@fingerprint, updatedAt=CURRENT_TIMESTAMP WHERE id=@id`
-    ).run({ ...merged, phones: JSON.stringify(merged.phones) })
+    if (data.sellerConfirmed !== conflict.key) {
+      throw new Error(`تکایە دڵنیابەرەوە لە ${person}ەکە: "${conflict.saved.fullName}"`)
+    }
   }
 
-  return { ...snapshot, id: sellerId }
-}
+  /**
+   * Creates or updates the seller record and returns the seller snapshot that
+   * will be stored inside the purchase.
+   */
+  function resolveSeller(sellerInput, { updateMaster }) {
+    const images = saveSellerImages(sellerInput)
+    const snapshot = {
+      fullName: String(sellerInput.fullName || '').trim(),
+      phones: normalizePhones(sellerInput.phones),
+      address: String(sellerInput.address || '').trim(),
+      job: String(sellerInput.job || '').trim(),
+      idNumber: String(sellerInput.idNumber || '').trim(),
+      ...images
+    }
 
-function buildRow(data, seller, invoiceNumber) {
-  const items = fillCodes(cleanItems(data.items), data.items, invoiceNumber)
-  const previousStore = cleanStore(data.previousStore)
+    let sellerId = sellerInput.id ? Number(sellerInput.id) : null
+    let existing = sellerId ? getSellerById(sellerId) : null
+    if (!existing) {
+      existing = findMatchingSeller(snapshot)
+      sellerId = existing ? existing.id : null
+    }
 
-  let gold = 0
-  let silver = 0
-  let amount = 0
-  items.forEach((it) => {
-    if (it.metal === 'silver') silver += toGrams(it)
-    else gold += toGrams(it)
-    amount += num(it.total)
-  })
+    if (!existing) {
+      const r = db
+        .prepare(
+          `INSERT INTO sellers (fullName, phones, address, job, idNumber, personPhoto, idFront, idBack, fingerprint, note)
+           VALUES (@fullName, @phones, @address, @job, @idNumber, @personPhoto, @idFront, @idBack, @fingerprint, '')`
+        )
+        .run({ ...snapshot, phones: JSON.stringify(snapshot.phones) })
+      sellerId = Number(r.lastInsertRowid)
+    } else if (updateMaster) {
+      // Keep the newest information on the seller card. Never erase a picture
+      // or phone that already exists there.
+      const merged = {
+        id: existing.id,
+        // Found by ID number: keep the saved name, it is only changed on purpose
+        fullName: sellerInput.id ? snapshot.fullName || existing.fullName : existing.fullName,
+        phones: normalizePhones([...snapshot.phones, ...existing.phones]),
+        address: snapshot.address || existing.address,
+        job: snapshot.job || existing.job,
+        idNumber: snapshot.idNumber || existing.idNumber,
+        personPhoto: snapshot.personPhoto || existing.personPhoto,
+        idFront: snapshot.idFront || existing.idFront,
+        idBack: snapshot.idBack || existing.idBack,
+        fingerprint: snapshot.fingerprint || existing.fingerprint
+      }
+      db.prepare(
+        `UPDATE sellers SET fullName=@fullName, phones=@phones, address=@address, job=@job,
+          idNumber=@idNumber, personPhoto=@personPhoto, idFront=@idFront, idBack=@idBack,
+          fingerprint=@fingerprint, updatedAt=CURRENT_TIMESTAMP WHERE id=@id`
+      ).run({ ...merged, phones: JSON.stringify(merged.phones) })
+    }
 
-  return {
-    date: data.date || localNow(),
-    currency: data.currency === 'USD' ? 'USD' : 'IQD',
-    sellerId: seller.id,
-    sellerName: seller.fullName,
-    sellerPhones: seller.phones.join(' , '),
-    sellerIdNumber: seller.idNumber || '',
-    seller: JSON.stringify(seller),
-    previousStore: JSON.stringify(previousStore),
-    items: JSON.stringify(items),
-    itemCodes: items.map((i) => i.code).filter(Boolean).join(' , '),
-    itemCount: items.length,
-    totalGoldWeight: round(gold),
-    totalSilverWeight: round(silver),
-    totalAmount: round(amount, 2),
-    note: String(data.note || '').trim(),
-    creatorName: String(data.creatorName || '').trim()
+    return { ...snapshot, id: sellerId }
   }
-}
 
-// ---------- queries ----------
+  function buildRow(data, seller, invoiceNumber) {
+    const items = fillCodes(cleanItems(data.items), data.items, invoiceNumber)
+    const previousStore = cleanStore(data.previousStore)
 
-function buildWhere(params) {
-  const {
-    search = '',
-    invoiceId,
-    sellerName,
-    phoneNumber,
-    itemCode,
-    metal,
-    dateStart,
-    dateEnd,
-    sellerId
-  } = params || {}
-
-  let where = 'WHERE 1=1'
-  const sql = {}
-
-  if (search) {
-    where += ` AND (CAST(invoiceNumber AS TEXT) LIKE @search OR sellerName LIKE @search OR sellerPhones LIKE @search
-      OR sellerIdNumber LIKE @search OR itemCodes LIKE @search OR note LIKE @search OR previousStore LIKE @search
-      OR items LIKE @search)`
-    sql.search = `%${search}%`
-  }
-  if (invoiceId) {
-    where += ' AND invoiceNumber = @invoiceId'
-    sql.invoiceId = Number(invoiceId) || 0
-  }
-  if (sellerId) {
-    where += ' AND sellerId = @sellerId'
-    sql.sellerId = Number(sellerId) || 0
-  }
-  if (sellerName) {
-    where += ' AND sellerName LIKE @sellerName'
-    sql.sellerName = `%${sellerName}%`
-  }
-  if (phoneNumber) {
-    where += ' AND sellerPhones LIKE @phoneNumber'
-    sql.phoneNumber = `%${phoneNumber}%`
-  }
-  if (itemCode) {
-    where += ' AND itemCodes LIKE @itemCode'
-    sql.itemCode = `%${itemCode}%`
-  }
-  if (metal === 'gold') where += ' AND totalGoldWeight > 0'
-  if (metal === 'silver') where += ' AND totalSilverWeight > 0'
-  if (dateStart) {
-    where += ' AND date >= @dateStart'
-    sql.dateStart = dateStart
-  }
-  if (dateEnd) {
-    where += ' AND date <= @dateEnd'
-    sql.dateEnd = `${dateEnd}T23:59:59`
-  }
-  return { where, sql }
-}
-
-export function getPurchases(params = {}) {
-  const page = Number(params.page) || 1
-  const pageSize = Number(params.pageSize) || 10
-  const offset = (page - 1) * pageSize
-  const { where, sql } = buildWhere(params)
-
-  const rows = db
-    .prepare(
-      `SELECT * FROM purchases ${where} ORDER BY invoiceNumber DESC LIMIT @limit OFFSET @offset`
-    )
-    .all({ ...sql, limit: pageSize, offset })
-
-  const summary = db
-    .prepare(
-      `SELECT COUNT(*) AS count,
-        COALESCE(SUM(totalGoldWeight), 0) AS gold,
-        COALESCE(SUM(totalSilverWeight), 0) AS silver,
-        COALESCE(SUM(CASE WHEN currency = 'USD' THEN totalAmount ELSE 0 END), 0) AS usd,
-        COALESCE(SUM(CASE WHEN currency = 'IQD' THEN totalAmount ELSE 0 END), 0) AS iqd
-       FROM purchases ${where}`
-    )
-    .get(sql)
-
-  return {
-    data: rows.map(parsePurchase),
-    total: summary.count,
-    summary,
-    page,
-    totalPages: Math.max(1, Math.ceil(summary.count / pageSize))
-  }
-}
-
-export function getPurchaseById(id) {
-  return parsePurchase(db.prepare('SELECT * FROM purchases WHERE invoiceNumber = ?').get(id))
-}
-
-export function getPrevPurchase(currentId) {
-  return parsePurchase(
-    db
-      .prepare('SELECT * FROM purchases WHERE invoiceNumber < ? ORDER BY invoiceNumber DESC LIMIT 1')
-      .get(currentId)
-  )
-}
-
-export function getNextPurchase(currentId) {
-  return parsePurchase(
-    db
-      .prepare('SELECT * FROM purchases WHERE invoiceNumber > ? ORDER BY invoiceNumber ASC LIMIT 1')
-      .get(currentId)
-  )
-}
-
-export function getNextPurchaseId() {
-  const r = db.prepare('SELECT MAX(invoiceNumber) AS maxId FROM purchases').get()
-  return (r.maxId || 0) + 1
-}
-
-export const addPurchase = (data) => {
-  validate(data)
-  assertSellerConfirmed(data)
-  const tx = db.transaction(() => {
-    const seller = resolveSeller(data.seller || {}, { updateMaster: true })
-    const invoiceNumber = getNextPurchaseId()
-    const row = buildRow(data, seller, invoiceNumber)
-    db.prepare(
-      `INSERT INTO purchases (invoiceNumber, date, currency, sellerId, sellerName, sellerPhones, sellerIdNumber,
-        seller, previousStore, items, itemCodes, itemCount, totalGoldWeight, totalSilverWeight, totalAmount,
-        note, creatorName)
-       VALUES (@invoiceNumber, @date, @currency, @sellerId, @sellerName, @sellerPhones, @sellerIdNumber,
-        @seller, @previousStore, @items, @itemCodes, @itemCount, @totalGoldWeight, @totalSilverWeight, @totalAmount,
-        @note, @creatorName)`
-    ).run({ ...row, invoiceNumber })
-    return invoiceNumber
-  })
-  const id = tx()
-  return getPurchaseById(id)
-}
-
-export const updatePurchase = (data) => {
-  validate(data)
-  const old = getPurchaseById(data.invoiceNumber)
-  if (!old) throw new Error('کڕینەکە نەدۆزرایەوە')
-  assertSellerConfirmed(data)
-
-  const tx = db.transaction(() => {
-    const seller = resolveSeller(data.seller || {}, { updateMaster: false })
-    const row = buildRow({ ...data, creatorName: data.creatorName || old.creatorName }, seller, old.invoiceNumber)
-    db.prepare(
-      `UPDATE purchases SET date=@date, currency=@currency, sellerId=@sellerId, sellerName=@sellerName,
-        sellerPhones=@sellerPhones, sellerIdNumber=@sellerIdNumber, seller=@seller, previousStore=@previousStore,
-        items=@items, itemCodes=@itemCodes, itemCount=@itemCount, totalGoldWeight=@totalGoldWeight,
-        totalSilverWeight=@totalSilverWeight, totalAmount=@totalAmount, note=@note, creatorName=@creatorName,
-        updatedAt=CURRENT_TIMESTAMP
-       WHERE invoiceNumber=@invoiceNumber`
-    ).run({ ...row, invoiceNumber: old.invoiceNumber })
-  })
-  tx()
-
-  const updated = getPurchaseById(old.invoiceNumber)
-  const stillUsed = new Set(collectImages(updated))
-  cleanupImages(collectImages(old).filter((img) => !stillUsed.has(img)))
-  return updated
-}
-
-export function deletePurchase(id) {
-  const old = getPurchaseById(id)
-  if (!old) return { success: false, error: 'کڕینەکە نەدۆزرایەوە' }
-  db.prepare('DELETE FROM purchases WHERE invoiceNumber = ?').run(id)
-  cleanupImages(collectImages(old))
-  return { success: true }
-}
-
-/** Item types, stores and the last price of every karat already used, for suggestions in the form. */
-export function getItemSuggestions() {
-  const types = new Set()
-  const stores = new Set()
-  const lastPrices = {}
-  const rows = db.prepare('SELECT items, previousStore, currency FROM purchases ORDER BY invoiceNumber DESC LIMIT 500').all()
-  rows.forEach((r) => {
-    safeJSON(r.items, []).forEach((it) => {
-      if (it.type) types.add(it.type)
-      const key = [it.metal, it.karat, it.unit, r.currency].join('|')
-      if (num(it.price) > 0 && !lastPrices[key]) lastPrices[key] = it.price
+    let gold = 0
+    let silver = 0
+    let amount = 0
+    items.forEach((it) => {
+      if (it.metal === 'silver') silver += toGrams(it)
+      else gold += toGrams(it)
+      amount += num(it.total)
     })
-    const s = safeJSON(r.previousStore, {})
-    if (s.name) stores.add(s.name)
-  })
-  return { types: [...types], stores: [...stores], lastPrices }
+
+    return {
+      date: data.date || localNow(),
+      currency: data.currency === 'USD' ? 'USD' : 'IQD',
+      sellerId: seller.id,
+      sellerName: seller.fullName,
+      sellerPhones: seller.phones.join(' , '),
+      sellerIdNumber: seller.idNumber || '',
+      seller: JSON.stringify(seller),
+      previousStore: JSON.stringify(previousStore),
+      items: JSON.stringify(items),
+      itemCodes: items.map((i) => i.code).filter(Boolean).join(' , '),
+      itemCount: items.length,
+      totalGoldWeight: round(gold),
+      totalSilverWeight: round(silver),
+      totalAmount: round(amount, 2),
+      note: String(data.note || '').trim(),
+      creatorName: String(data.creatorName || '').trim()
+    }
+  }
+
+  // ---------- queries ----------
+
+  function buildWhere(params) {
+    const {
+      search = '',
+      invoiceId,
+      sellerName,
+      phoneNumber,
+      itemCode,
+      metal,
+      dateStart,
+      dateEnd,
+      sellerId
+    } = params || {}
+
+    let where = 'WHERE 1=1'
+    const sql = {}
+
+    if (search) {
+      where += ` AND (CAST(invoiceNumber AS TEXT) LIKE @search OR sellerName LIKE @search OR sellerPhones LIKE @search
+        OR sellerIdNumber LIKE @search OR itemCodes LIKE @search OR note LIKE @search OR previousStore LIKE @search
+        OR items LIKE @search)`
+      sql.search = `%${search}%`
+    }
+    if (invoiceId) {
+      where += ' AND invoiceNumber = @invoiceId'
+      sql.invoiceId = Number(invoiceId) || 0
+    }
+    if (sellerId) {
+      where += ' AND sellerId = @sellerId'
+      sql.sellerId = Number(sellerId) || 0
+    }
+    if (sellerName) {
+      where += ' AND sellerName LIKE @sellerName'
+      sql.sellerName = `%${sellerName}%`
+    }
+    if (phoneNumber) {
+      where += ' AND sellerPhones LIKE @phoneNumber'
+      sql.phoneNumber = `%${phoneNumber}%`
+    }
+    if (itemCode) {
+      where += ' AND itemCodes LIKE @itemCode'
+      sql.itemCode = `%${itemCode}%`
+    }
+    if (metal === 'gold') where += ' AND totalGoldWeight > 0'
+    if (metal === 'silver') where += ' AND totalSilverWeight > 0'
+    if (dateStart) {
+      where += ' AND date >= @dateStart'
+      sql.dateStart = dateStart
+    }
+    if (dateEnd) {
+      where += ' AND date <= @dateEnd'
+      sql.dateEnd = `${dateEnd}T23:59:59`
+    }
+    return { where, sql }
+  }
+
+  function getPurchases(params = {}) {
+    const page = Number(params.page) || 1
+    const pageSize = Number(params.pageSize) || 10
+    const offset = (page - 1) * pageSize
+    const { where, sql } = buildWhere(params)
+
+    const rows = db
+      .prepare(
+        `SELECT * FROM ${T} ${where} ORDER BY invoiceNumber DESC LIMIT @limit OFFSET @offset`
+      )
+      .all({ ...sql, limit: pageSize, offset })
+
+    const summary = db
+      .prepare(
+        `SELECT COUNT(*) AS count,
+          COALESCE(SUM(totalGoldWeight), 0) AS gold,
+          COALESCE(SUM(totalSilverWeight), 0) AS silver,
+          COALESCE(SUM(CASE WHEN currency = 'USD' THEN totalAmount ELSE 0 END), 0) AS usd,
+          COALESCE(SUM(CASE WHEN currency = 'IQD' THEN totalAmount ELSE 0 END), 0) AS iqd
+         FROM ${T} ${where}`
+      )
+      .get(sql)
+
+    return {
+      data: rows.map(parsePurchase),
+      total: summary.count,
+      summary,
+      page,
+      totalPages: Math.max(1, Math.ceil(summary.count / pageSize))
+    }
+  }
+
+  function getPurchaseById(id) {
+    return parsePurchase(db.prepare(`SELECT * FROM ${T} WHERE invoiceNumber = ?`).get(id))
+  }
+
+  function getPrevPurchase(currentId) {
+    return parsePurchase(
+      db
+        .prepare(`SELECT * FROM ${T} WHERE invoiceNumber < ? ORDER BY invoiceNumber DESC LIMIT 1`)
+        .get(currentId)
+    )
+  }
+
+  function getNextPurchase(currentId) {
+    return parsePurchase(
+      db
+        .prepare(`SELECT * FROM ${T} WHERE invoiceNumber > ? ORDER BY invoiceNumber ASC LIMIT 1`)
+        .get(currentId)
+    )
+  }
+
+  function getNextPurchaseId() {
+    const r = db.prepare(`SELECT MAX(invoiceNumber) AS maxId FROM ${T}`).get()
+    return (r.maxId || 0) + 1
+  }
+
+  const addPurchase = (data) => {
+    validate(data)
+    assertSellerConfirmed(data)
+    const tx = db.transaction(() => {
+      const seller = resolveSeller(data.seller || {}, { updateMaster: true })
+      const invoiceNumber = getNextPurchaseId()
+      const row = buildRow(data, seller, invoiceNumber)
+      db.prepare(
+        `INSERT INTO ${T} (invoiceNumber, date, currency, sellerId, sellerName, sellerPhones, sellerIdNumber,
+          seller, previousStore, items, itemCodes, itemCount, totalGoldWeight, totalSilverWeight, totalAmount,
+          note, creatorName)
+         VALUES (@invoiceNumber, @date, @currency, @sellerId, @sellerName, @sellerPhones, @sellerIdNumber,
+          @seller, @previousStore, @items, @itemCodes, @itemCount, @totalGoldWeight, @totalSilverWeight, @totalAmount,
+          @note, @creatorName)`
+      ).run({ ...row, invoiceNumber })
+      return invoiceNumber
+    })
+    const id = tx()
+    return getPurchaseById(id)
+  }
+
+  const updatePurchase = (data) => {
+    validate(data)
+    const old = getPurchaseById(data.invoiceNumber)
+    if (!old) throw new Error(`${name}ەکە نەدۆزرایەوە`)
+    assertSellerConfirmed(data)
+
+    const tx = db.transaction(() => {
+      const seller = resolveSeller(data.seller || {}, { updateMaster: false })
+      const row = buildRow({ ...data, creatorName: data.creatorName || old.creatorName }, seller, old.invoiceNumber)
+      db.prepare(
+        `UPDATE ${T} SET date=@date, currency=@currency, sellerId=@sellerId, sellerName=@sellerName,
+          sellerPhones=@sellerPhones, sellerIdNumber=@sellerIdNumber, seller=@seller, previousStore=@previousStore,
+          items=@items, itemCodes=@itemCodes, itemCount=@itemCount, totalGoldWeight=@totalGoldWeight,
+          totalSilverWeight=@totalSilverWeight, totalAmount=@totalAmount, note=@note, creatorName=@creatorName,
+          updatedAt=CURRENT_TIMESTAMP
+         WHERE invoiceNumber=@invoiceNumber`
+      ).run({ ...row, invoiceNumber: old.invoiceNumber })
+    })
+    tx()
+
+    const updated = getPurchaseById(old.invoiceNumber)
+    const stillUsed = new Set(collectImages(updated))
+    cleanupImages(collectImages(old).filter((img) => !stillUsed.has(img)))
+    return updated
+  }
+
+  function deletePurchase(id) {
+    const old = getPurchaseById(id)
+    if (!old) return { success: false, error: `${name}ەکە نەدۆزرایەوە` }
+    db.prepare(`DELETE FROM ${T} WHERE invoiceNumber = ?`).run(id)
+    cleanupImages(collectImages(old))
+    return { success: true }
+  }
+
+  /** Item types, stores and the last price of every karat already used, for suggestions in the form. */
+  function getItemSuggestions() {
+    const types = new Set()
+    const stores = new Set()
+    const lastPrices = {}
+    const rows = db.prepare(`SELECT items, previousStore, currency FROM ${T} ORDER BY invoiceNumber DESC LIMIT 500`).all()
+    rows.forEach((r) => {
+      safeJSON(r.items, []).forEach((it) => {
+        if (it.type) types.add(it.type)
+        const key = [it.metal, it.karat, it.unit, r.currency].join('|')
+        if (num(it.price) > 0 && !lastPrices[key]) lastPrices[key] = it.price
+      })
+      const s = safeJSON(r.previousStore, {})
+      if (s.name) stores.add(s.name)
+    })
+    return { types: [...types], stores: [...stores], lastPrices }
+  }
+
+  return { checkPurchaseSeller, getPurchases, getPurchaseById, getPrevPurchase, getNextPurchase, getNextPurchaseId, addPurchase, updatePurchase, deletePurchase, getItemSuggestions }
+}
+
+export const DOCS = {
+  buy: makeDocs({ table: 'purchases', name: 'کڕین', person: 'فرۆشیار' }),
+  sell: makeDocs({ table: 'sales', name: 'فرۆشتن', person: 'کڕیار' })
 }

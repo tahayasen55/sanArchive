@@ -6,6 +6,7 @@ import { appAlert, appConfirm } from '../../components/DialogHost'
 
 const TABLE_LABELS = {
   purchases: 'کڕینەکان',
+  sales: 'فرۆشتنەکان',
   sellers: 'فرۆشیاران',
   settings: 'ڕێکخستنەکان'
 }

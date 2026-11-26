@@ -8,8 +8,9 @@ import PurchasePrintModal from './Purchase/PurchasePrint'
 import { appAlert, appConfirm } from '../components/DialogHost'
 import { useFields } from '../context/FieldsContext'
 import { imgSrc, toLatin, fmtWeight, fmtMoney, fmtDate, getLocalDateString, errMsg } from '../utils/helpers'
+import { kindOf, docApi } from '../utils/kinds'
 
-const COLUMNS = [
+const columnsOf = (k) => [
   { key: 'invoiceNumber', label: '#', default: true },
   { key: 'date', label: 'بەروار', format: (v) => fmtDate(v), default: true },
   {
@@ -23,7 +24,7 @@ const COLUMNS = [
     ),
     default: true
   },
-  { key: 'sellerName', label: 'فرۆشیار', default: true },
+  { key: 'sellerName', label: k.person, default: true },
   { key: 'sellerPhones', field: 'seller.phones', label: 'مۆبایل', format: (v) => <span dir="ltr" className="font-mono">{v || '-'}</span>, default: true },
   { key: 'sellerIdNumber', field: 'seller.idNumber', label: 'ژمارەی ناسنامە', default: false },
   { key: 'itemCount', label: 'ژمارەی پارچەکان', default: true },
@@ -31,7 +32,9 @@ const COLUMNS = [
   { key: 'totalGoldWeight', field: 'item.gold', label: 'کێشی ئاڵتوون', format: (v) => <span className="text-amber-700">{fmtWeight(v)}</span>, default: true },
   { key: 'totalSilverWeight', field: 'item.silver', label: 'کێشی زیو', format: (v) => <span className="text-slate-600">{fmtWeight(v)}</span>, default: true },
   { key: 'totalAmount', field: 'item.total', label: 'بڕی پارە', format: (v, r) => <span className="text-green-700">{fmtMoney(v, r.currency)}</span>, default: true },
-  { key: 'store', field: 'store.name', label: 'دوکانی پێشوو', format: (v, r) => r.previousStore?.name || '-', default: false },
+  ...(k.id === 'buy'
+    ? [{ key: 'store', field: 'store.name', label: 'دوکانی پێشوو', format: (v, r) => r.previousStore?.name || '-', default: false }]
+    : []),
   { key: 'creatorName', label: 'ڕێکخەر', default: false },
   { key: 'note', field: 'purchase.note', label: 'تێبینی', default: false }
 ]
@@ -40,9 +43,13 @@ const COLS_KEY = 'dashboard_columns'
 
 const cell = (col, row) => (col.format ? col.format(row[col.key], row) : (row[col.key] ?? '-'))
 
-export default function Dashboard({ onEdit, isActive }) {
+/** The list of purchases (kind "buy", the first tab) or of sales (kind "sell"). */
+export default function Dashboard({ kind = 'buy', onEdit, isActive }) {
   const { show } = useFields()
-  const columns = useMemo(() => COLUMNS.filter((c) => !c.field || show(c.field)), [show])
+  const k = kindOf(kind)
+  const api = docApi(kind)
+  const COLUMNS = useMemo(() => columnsOf(k), [k])
+  const columns = useMemo(() => COLUMNS.filter((c) => !c.field || show(c.field)), [COLUMNS, show])
   const [data, setData] = useState([])
   const [summary, setSummary] = useState({ count: 0, gold: 0, silver: 0, usd: 0, iqd: 0 })
   const [loading, setLoading] = useState(false)
@@ -97,7 +104,7 @@ export default function Dashboard({ onEdit, isActive }) {
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
-      const result = await window.api.getPurchases({ page: pagination.page, pageSize: 15, ...debounced })
+      const result = await api.getPurchases({ page: pagination.page, pageSize: 15, ...debounced })
       setData(result.data || [])
       setSummary(result.summary || {})
       setPagination((p) => ({ ...p, total: result.total || 0, totalPages: result.totalPages || 1 }))
@@ -107,6 +114,7 @@ export default function Dashboard({ onEdit, isActive }) {
     } finally {
       setLoading(false)
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagination.page, debounced])
 
   useEffect(() => {
@@ -124,12 +132,12 @@ export default function Dashboard({ onEdit, isActive }) {
 
   const handleDelete = async (row) => {
     const ok = await appConfirm(
-      `دڵنیایت لە سڕینەوەی کڕینی ژمارە ${row.invoiceNumber} (${row.sellerName})؟\nئەم کردارە ناگەڕێتەوە.`,
+      `دڵنیایت لە سڕینەوەی ${k.doc}ی ژمارە ${row.invoiceNumber} (${row.sellerName})؟\nئەم کردارە ناگەڕێتەوە.`,
       { okText: 'بەڵێ، بیسڕەوە' }
     )
     if (!ok) return
     try {
-      const res = await window.api.deletePurchase(row.invoiceNumber)
+      const res = await api.deletePurchase(row.invoiceNumber)
       if (res?.success === false) return appAlert(res.error, 'error')
       fetchData()
     } catch (error) {
@@ -149,7 +157,7 @@ export default function Dashboard({ onEdit, isActive }) {
   const handleOpenPreview = async () => {
     setLoading(true)
     try {
-      const result = await window.api.getPurchases({ page: 1, pageSize: 100000, ...debounced })
+      const result = await api.getPurchases({ page: 1, pageSize: 100000, ...debounced })
       setPrintableData(result.data || [])
       setShowPreview(true)
     } catch (err) {
@@ -163,11 +171,11 @@ export default function Dashboard({ onEdit, isActive }) {
     <div className="flex flex-col h-full bg-gray-50 p-4 gap-4" dir="rtl">
       {/* SUMMARY */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card label="ژمارەی کڕینەکان" value={summary.count || 0} icon={ShoppingBag} color="blue" />
+        <Card label={`ژمارەی ${k.docs}`} value={summary.count || 0} icon={ShoppingBag} color="blue" />
         {(show('item.gold') || summary.gold > 0) && <Card label="کۆی کێشی ئاڵتوون" value={fmtWeight(summary.gold)} icon={Gem} color="amber" />}
         {(show('item.silver') || summary.silver > 0) && <Card label="کۆی کێشی زیو" value={fmtWeight(summary.silver)} icon={Scale} color="slate" />}
         {show('item.total') && <Card
-          label="پارەی دراو"
+          label={k.id === 'sell' ? 'پارەی وەرگیراو' : 'پارەی دراو'}
           value={
             <div className="flex flex-col text-base leading-tight">
               {summary.iqd ? <span>{fmtMoney(summary.iqd, 'IQD')}</span> : null}
@@ -236,8 +244,8 @@ export default function Dashboard({ onEdit, isActive }) {
 
         {showFilters && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 mt-3 border-t border-gray-100">
-            <FilterInput icon={Hash} placeholder="ژمارەی کڕین" value={filters.invoiceId} onChange={(v) => setFilter('invoiceId', toLatin(v))} />
-            <FilterInput icon={User} placeholder="ناوی فرۆشیار" value={filters.sellerName} onChange={(v) => setFilter('sellerName', v)} />
+            <FilterInput icon={Hash} placeholder={`ژمارەی ${k.doc}`} value={filters.invoiceId} onChange={(v) => setFilter('invoiceId', toLatin(v))} />
+            <FilterInput icon={User} placeholder={`ناوی ${k.person}`} value={filters.sellerName} onChange={(v) => setFilter('sellerName', v)} />
             {show('seller.phones') && <FilterInput icon={Phone} placeholder="ژمارەی مۆبایل" value={filters.phoneNumber} onChange={(v) => setFilter('phoneNumber', toLatin(v))} />}
             {show('item.code') && <FilterInput icon={Hash} placeholder="کۆدی پارچە" value={filters.itemCode} onChange={(v) => setFilter('itemCode', v)} />}
           </div>
@@ -270,7 +278,7 @@ export default function Dashboard({ onEdit, isActive }) {
               ) : data.length === 0 ? (
                 <tr>
                   <td colSpan={visibleCols.length + 1} className="text-center py-20 text-gray-400 font-bold">
-                    هیچ کڕینێک نەدۆزرایەوە
+                    هیچ {k.doc}ێک نەدۆزرایەوە
                   </td>
                 </tr>
               ) : (
@@ -278,7 +286,7 @@ export default function Dashboard({ onEdit, isActive }) {
                   <tr
                     key={row.invoiceNumber}
                     className="hover:bg-amber-50/50 transition-colors group cursor-pointer"
-                    onDoubleClick={() => onEdit && onEdit('new-purchase', row)}
+                    onDoubleClick={() => onEdit && onEdit(k.formPage, row)}
                   >
                     {visibleCols.map((col) => (
                       <td key={col.key} className="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-700">
@@ -287,7 +295,7 @@ export default function Dashboard({ onEdit, isActive }) {
                     ))}
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex justify-center gap-2">
-                        <ActionButton icon={Edit} color="blue" title="کردنەوە / دەستکاری" onClick={() => onEdit && onEdit('new-purchase', row)} />
+                        <ActionButton icon={Edit} color="blue" title="کردنەوە / دەستکاری" onClick={() => onEdit && onEdit(k.formPage, row)} />
                         <ActionButton icon={Printer} color="gray" title="چاپکردن" onClick={() => setPrintData(row)} />
                         <ActionButton icon={Trash2} color="red" title="سڕینەوە" onClick={() => handleDelete(row)} />
                       </div>
@@ -311,7 +319,7 @@ export default function Dashboard({ onEdit, isActive }) {
         </div>
       </div>
 
-      <PurchasePrintModal isOpen={!!printData} onClose={() => setPrintData(null)} data={printData} settings={settings} />
+      <PurchasePrintModal kind={kind} isOpen={!!printData} onClose={() => setPrintData(null)} data={printData} settings={settings} />
 
       {/* REPORT PRINT PREVIEW */}
       {showPreview && (
@@ -377,7 +385,7 @@ export default function Dashboard({ onEdit, isActive }) {
                 padding: `${printConfig.margin}mm`
               }}
             >
-              <PrintableReport data={printableData} visibleCols={visibleCols.filter((c) => !c.noPrint)} filters={debounced} settings={settings} />
+              <PrintableReport k={k} data={printableData} visibleCols={visibleCols.filter((c) => !c.noPrint)} filters={debounced} settings={settings} />
             </div>
           </div>
         </div>
@@ -414,7 +422,7 @@ export default function Dashboard({ onEdit, isActive }) {
   )
 }
 
-function PrintableReport({ data, visibleCols, filters, settings }) {
+function PrintableReport({ k, data, visibleCols, filters, settings }) {
   const { show } = useFields()
   const stats = useMemo(
     () =>
@@ -433,7 +441,7 @@ function PrintableReport({ data, visibleCols, filters, settings }) {
   return (
     <div className="w-full" dir="rtl">
       <div className="text-center mb-4 border-b-2 border-gray-800 pb-3">
-        <h1 className="text-2xl font-black text-gray-900 mb-1">{settings?.companyName || ''} — ڕاپۆرتی کڕینەکانی ئاڵتوون و زیو</h1>
+        <h1 className="text-2xl font-black text-gray-900 mb-1">{settings?.companyName || ''} — ڕاپۆرتی {k.docs}ی ئاڵتوون و زیو</h1>
         <p className="text-gray-600 font-medium text-sm">
           {filters.dateStart || filters.dateEnd ? `لە ${filters.dateStart || '...'} بۆ ${filters.dateEnd || '...'}` : 'هەموو بەروارەکان'}
           {' | '}بەرواری چاپ: {new Date().toLocaleDateString('en-GB')}

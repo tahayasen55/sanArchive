@@ -76,7 +76,7 @@ export function setupBackupHandlers() {
       const result = createBackup(filePath, targetTable)
       // Full backups (or backups that contain purchases/sellers) also copy the pictures
       let images = 0
-      if (['all', 'purchases', 'sellers'].includes(targetTable)) {
+      if (['all', 'purchases', 'sales', 'sellers'].includes(targetTable)) {
         images = copyAllFiles(IMAGES_DIR, imagesFolderFor(filePath))
       }
       return { ...result, images }

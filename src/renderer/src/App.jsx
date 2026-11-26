@@ -129,7 +129,7 @@ function App() {
             injectedProps.isActive = activeTabId === tab.id
 
             // 1. Pages that can open a purchase in the form
-            if (tab.id === 'dashboard' || tab.id === 'sellers') {
+            if (tab.id === 'dashboard' || tab.id === 'sales') {
               injectedProps.onEdit = handleEditContract
             }
 
@@ -140,7 +140,7 @@ function App() {
             }
 
             // The gear that shows / hides fields is for users who may open the settings
-            if (tab.id === 'new-purchase') {
+            if (tab.id === 'new-purchase' || tab.id === 'new-sale') {
               injectedProps.canEditFields = currentUser.allowedRoutes.includes('system-settings')
             }
 

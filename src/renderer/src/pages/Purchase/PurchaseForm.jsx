@@ -13,11 +13,12 @@ import SellerStep from './SellerStep'
 import ItemsStep from './ItemsStep'
 import FinishStep from './FinishStep'
 import {
-  errMsg, num, round, toGrams, toLatin, fmtWeight, getLocalDatetime, newId
+  errMsg, num, round, toGrams, toLatin, fmtWeight, getLocalDatetime, newId, KARATS, DEFAULT_KARAT
 } from '../../utils/helpers'
+import { kindOf, docApi } from '../../utils/kinds'
 
-const STEPS = [
-  { label: 'فرۆشیار', icon: User },
+const stepsOf = (k) => [
+  { label: k.person, icon: User },
   { label: 'پارچەکان', icon: Gem },
   { label: 'تەواوکردن', icon: ClipboardCheck }
 ]
@@ -42,7 +43,7 @@ const newItem = (metal = 'gold') => ({
   id: newId(),
   metal,
   type: '',
-  karat: metal === 'gold' ? '21' : '925',
+  karat: DEFAULT_KARAT[metal],
   karatAuto: true, // nobody chose it yet
   code: '',
   autoCode: true, // an empty code is filled when saving
@@ -100,7 +101,11 @@ const toForm = (p) => ({
 const snapshotOf = (form) =>
   JSON.stringify({ ...form, date: form.dateManual ? form.date : undefined, items: form.items.map((it) => ({ ...it, id: undefined })) })
 
-export default function PurchaseForm({ initialData, onSaveSuccess, isActive, canEditFields }) {
+/** The purchase form (kind "buy") and the sale form (kind "sell"). */
+export default function PurchaseForm({ kind = 'buy', initialData, onSaveSuccess, isActive, canEditFields }) {
+  const k = kindOf(kind)
+  const api = docApi(kind)
+  const STEPS = stepsOf(k)
   const { show, currency: defaultCurrency } = useFields()
   const defaultMetal = show('item.gold') ? 'gold' : 'silver'
   const blankForm = () => getInitialForm({ currency: defaultCurrency, metal: defaultMetal })
@@ -140,7 +145,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
 
   const fetchNextId = async () => {
     try {
-      setNextId(await window.api.getNextPurchaseId())
+      setNextId(await api.getNextPurchaseId())
     } catch (e) {
       console.error(e)
     }
@@ -148,7 +153,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
 
   const fetchSuggestions = async () => {
     try {
-      setSuggestions(await window.api.getItemSuggestions())
+      setSuggestions(await api.getItemSuggestions())
     } catch (e) {
       console.error(e)
     }
@@ -286,8 +291,9 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
       items: p.items.map((it) => {
         if (it.id !== id) return it
         const next = { ...it, [field]: value }
-        if (field === 'metal') {
-          next.karat = value === 'gold' ? '21' : '925'
+        // Both metals have the same purities: a chosen one stays
+        if (field === 'metal' && (it.karatAuto || !KARATS.includes(it.karat))) {
+          next.karat = DEFAULT_KARAT[value]
           next.karatAuto = true
         }
         if (field === 'karat') next.karatAuto = false
@@ -331,26 +337,13 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
   const addItem = (metal) => {
     const last = [...formData.items].reverse().find((it) => it.metal === metal)
     const item = newItem(metal)
-    // The next piece usually has the same karat, unit and price
+    // The next piece usually has the same karat and price
     if (last) {
-      Object.assign(item, { karat: last.karat, karatAuto: last.karatAuto, unit: last.unit, price: last.price })
+      Object.assign(item, { karat: last.karat, karatAuto: last.karatAuto, price: last.price })
       item.priceAuto = num(last.price) > 0
     }
     setFormData((p) => ({ ...p, items: [...p.items, item] }))
     setOpenId(item.id)
-  }
-
-  const duplicateItem = (id) => {
-    const src = formData.items.find((i) => i.id === id)
-    if (!src) return
-    const copy = { ...src, id: newId(), code: '', autoCode: true, images: [] }
-    setFormData((p) => {
-      const idx = p.items.findIndex((i) => i.id === id)
-      const items = [...p.items]
-      items.splice(idx + 1, 0, copy)
-      return { ...p, items }
-    })
-    setOpenId(copy.id)
   }
 
   const removeItem = async (id) => {
@@ -397,9 +390,9 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
   })
 
   const sellerProblem = () => {
-    if (!formData.seller.fullName.trim()) return { step: 0, field: 'fullName', message: 'تکایە ناوی فرۆشیار بنووسە' }
+    if (!formData.seller.fullName.trim()) return { step: 0, field: 'fullName', message: `تکایە ناوی ${k.person} بنووسە` }
     if (show('seller.phones') && !formData.seller.phones.some((p) => p.trim())) {
-      return { step: 0, field: 'phones', message: 'تکایە لانیکەم یەک ژمارەی مۆبایلی فرۆشیار بنووسە' }
+      return { step: 0, field: 'phones', message: `تکایە لانیکەم یەک ژمارەی مۆبایلی ${k.person} بنووسە` }
     }
     return null
   }
@@ -448,7 +441,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
   // Asks before a purchase is joined to, or changes, another saved seller.
   // Returns false to stop saving, otherwise the confirmed key (or null).
   const confirmSeller = async (payload) => {
-    const conflict = await window.api.checkPurchaseSeller({
+    const conflict = await api.checkPurchaseSeller({
       invoiceNumber: payload.invoiceNumber,
       seller: payload.seller
     })
@@ -458,14 +451,14 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
     const savedInfo = [saved.fullName, saved.idNumber, (saved.phones || []).join(' , ')].filter(Boolean).join('\n')
 
     if (conflict.type === 'blocked') {
-      await appAlert(`ئەم ژمارەی ناسنامەیە هی فرۆشیارێکی ترە:\n\n${savedInfo}\n\nتکایە ژمارەی ناسنامەکە ڕاست بکەرەوە.`, 'error')
+      await appAlert(`ئەم ژمارەی ناسنامەیە هی کەسێکی ترە:\n\n${savedInfo}\n\nتکایە ژمارەی ناسنامەکە ڕاست بکەرەوە.`, 'error')
       return false
     }
 
     const message =
       conflict.type === 'idTaken'
         ? `ئەم ژمارەی ناسنامەیە پێشتر بە ناوێکی تر تۆمارکراوە:\n\n${savedInfo}\n\nتۆ نووسیوتە: ${typed.fullName}\n\nئایا هەمان کەسە؟`
-        : `زانیاری فرۆشیارە تۆمارکراوەکەت گۆڕیوە:\n\n${savedInfo}\n\nتۆ نووسیوتە: ${[typed.fullName, typed.idNumber].filter(Boolean).join(' - ')}\n\nئایا هەمان کەسە؟ ئەگەر کەسێکی ترە، دوگمەی «فرۆشیاری نوێ» بەکاربهێنە.`
+        : `زانیاری ${k.person}ە تۆمارکراوەکەت گۆڕیوە:\n\n${savedInfo}\n\nتۆ نووسیوتە: ${[typed.fullName, typed.idNumber].filter(Boolean).join(' - ')}\n\nئایا هەمان کەسە؟ ئەگەر کەسێکی ترە، دوگمەی «${k.person}ی نوێ» بەکاربهێنە.`
 
     const same = await appConfirm(message, {
       okText: 'بەڵێ، هەمان کەسە',
@@ -487,14 +480,14 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
       const payload = buildPayload()
       const confirmed = await confirmSeller(payload)
       if (confirmed === false) {
-        setError('پاشەکەوت نەکرا. تکایە زانیاری فرۆشیارەکە ڕاست بکەرەوە.')
+        setError(`پاشەکەوت نەکرا. تکایە زانیاری ${k.person}ەکە ڕاست بکەرەوە.`)
         setStep(0)
         return null
       }
       payload.sellerConfirmed = confirmed
       const saved = payload.invoiceNumber
-        ? await window.api.updatePurchase(payload)
-        : await window.api.addPurchase(payload)
+        ? await api.updatePurchase(payload)
+        : await api.addPurchase(payload)
       fetchSuggestions()
       if (onSaveSuccess) onSaveSuccess()
       return saved
@@ -512,7 +505,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
     if (isLoading) return
     const saved = await saveToDb()
     if (!saved) return
-    flash(`کڕینی ژمارە ${saved.invoiceNumber} بە سەرکەوتوویی پاشەکەوت کرا`, 3500)
+    flash(`${k.doc}ی ژمارە ${saved.invoiceNumber} بە سەرکەوتوویی پاشەکەوت کرا`, 3500)
     loadForm(blankForm())
     fetchNextId()
   }
@@ -560,15 +553,15 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
       const currentId = formData.invoiceNumber || nextId
       const result =
         direction === 'prev'
-          ? await window.api.getPrevPurchase(currentId)
-          : await window.api.getNextPurchase(currentId)
+          ? await api.getPrevPurchase(currentId)
+          : await api.getNextPurchase(currentId)
       if (!(await openRecord(result))) {
         if (direction === 'next' && formData.invoiceNumber) {
           // After the last record go back to a new form
           if (isDirty && !(await appConfirm('گۆڕانکاری پاشەکەوت نەکراو هەیە. دەتەوێت بەبێ پاشەکەوتکردن بەردەوام بیت؟'))) return
           loadForm(blankForm())
           fetchNextId()
-        } else flash('لەم لایە هیچ کڕینێک نییە', 1800)
+        } else flash(`لەم لایە هیچ ${k.doc}ێک نییە`, 1800)
       }
     } catch (err) {
       setError('هەڵە لە گواستنەوە: ' + errMsg(err))
@@ -583,9 +576,9 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
     if (!target) return
     if (target === Number(nextId) && !formData.invoiceNumber) return
     try {
-      const result = await window.api.getPurchase(target)
+      const result = await api.getPurchase(target)
       if (result) await openRecord(result)
-      else setError(`کڕینی ژمارە ${target} نەدۆزرایەوە`)
+      else setError(`${k.doc}ی ژمارە ${target} نەدۆزرایەوە`)
     } catch (err) {
       setError('هەڵە لە گەڕان: ' + errMsg(err))
     }
@@ -719,6 +712,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
                   seller={formData.seller}
                   onField={setSeller}
                   onSelect={selectSeller}
+                  kind={kind}
                   onClear={clearSeller}
                   invalid={invalid?.field}
                   isActive={isActive && !showFields}
@@ -735,7 +729,6 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
                   invalid={invalid?.itemId}
                   onItem={setItem}
                   onAdd={addItem}
-                  onDuplicate={duplicateItem}
                   onRemove={removeItem}
                 />
               )}
@@ -745,6 +738,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
                   autoCode={autoCode}
                   onStore={setStore}
                   onNote={(v) => setField('note', v)}
+                  kind={kind}
                   goTo={goTo}
                 />
               )}
@@ -757,7 +751,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
           <div className="space-y-3">
             <h3 className="font-black text-gray-900 flex items-center gap-2 flex-wrap">
               <FileText className="text-blue-700" size={18} />
-              {formData.invoiceNumber ? `دەستکاری کڕینی ${formData.invoiceNumber}` : 'کڕینی نوێ'}
+              {formData.invoiceNumber ? `دەستکاری ${k.doc}ی ${formData.invoiceNumber}` : `${k.doc}ی نوێ`}
               {isDirty && <span className="text-xs text-orange-700 font-bold">(پاشەکەوت نەکراوە)</span>}
             </h3>
             <div className="flex gap-2">
@@ -766,7 +760,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
                 onClick={handleClear}
                 className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg font-black"
               >
-                <Plus size={18} /> کڕینی نوێ
+                <Plus size={18} /> {k.doc}ی نوێ
               </button>
               {canEditFields && (
                 <button
@@ -805,7 +799,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
             )}
             {show('item.total') && (
               <div className="p-3 rounded-xl bg-green-50 border-2 border-green-200 text-center">
-                <div className="text-sm text-green-800 font-black mb-1">کۆی پارەی دراو بە فرۆشیار</div>
+                <div className="text-sm text-green-800 font-black mb-1">{k.amountLabel}</div>
                 <div className="text-2xl font-black text-green-900">
                   <span className="font-mono">{totals.amount.toLocaleString('en-US')}</span> {money}
                 </div>
@@ -815,7 +809,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
 
           <div className="border-t pt-4 space-y-3">
             <div>
-              <span className="block font-black text-gray-900 mb-1">ژمارەی کڕین</span>
+              <span className="block font-black text-gray-900 mb-1">ژمارەی {k.doc}</span>
               <div className="flex items-center gap-1">
                 <button type="button" onClick={() => handleNavigate('prev')} className="p-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700" title="پێشوو">
                   <ChevronRight size={20} />
@@ -823,7 +817,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
                 <input
                   value={searchId}
                   data-noenter="1"
-                  aria-label="ژمارەی کڕین"
+                  aria-label={`ژمارەی ${k.doc}`}
                   onChange={(e) => setSearchId(toLatin(e.target.value).replace(/\D/g, ''))}
                   onKeyDown={handleManualSearch}
                   onFocus={(e) => e.target.select()}
@@ -885,7 +879,7 @@ export default function PurchaseForm({ initialData, onSaveSuccess, isActive, can
       </div>
 
       {showFields && isActive && <FieldsModal onClose={() => setShowFields(false)} />}
-      <PurchasePrintModal isOpen={showPrintModal} onClose={closePrint} data={printData} settings={settings} />
+      <PurchasePrintModal kind={kind} isOpen={showPrintModal} onClose={closePrint} data={printData} settings={settings} />
     </div>
   )
 }

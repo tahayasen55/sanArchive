@@ -5,13 +5,15 @@ import { useFields } from '../../context/FieldsContext'
 import { groupKeys } from '../../utils/fields'
 import { imgSrc, num, toLatin } from '../../utils/helpers'
 import { ItemLine } from './ItemsStep'
+import { kindOf } from '../../utils/kinds'
 
-/** Step 3: the earlier store, notes, and a last look before saving. */
-export default function FinishStep({ form, autoCode, onStore, onNote, goTo }) {
+/** Step 3: the earlier store (purchases only), notes, and a last look before saving. */
+export default function FinishStep({ kind, form, autoCode, onStore, onNote, goTo }) {
   const { show } = useFields()
+  const k = kindOf(kind)
   const store = form.previousStore
   const s = form.seller
-  const showStore = groupKeys('store').some(show)
+  const showStore = k.id === 'buy' && groupKeys('store').some(show)
   const textFields = ['name', 'phone', 'address', 'receiptNumber'].some((k) => show(`store.${k}`))
 
   const hasForm = showStore || show('purchase.note')
@@ -96,7 +98,7 @@ export default function FinishStep({ form, autoCode, onStore, onNote, goTo }) {
           </span>
           <span className="flex-1 min-w-0">
             <span className={`block font-black text-lg truncate ${s.fullName ? '' : 'text-red-600'}`}>
-              {s.fullName || 'ناوی فرۆشیار نەنووسراوە'}
+              {s.fullName || `ناوی ${k.person} نەنووسراوە`}
             </span>
             {show('seller.phones') && (
               <span className="block text-sm text-gray-600 font-mono text-right" dir="ltr">

@@ -1,10 +1,10 @@
-// Every field the shop can show or hide (gear button in the purchase form).
+// Every field the shop can show or hide (gear button in the purchase / sale form).
 // Only the names of hidden fields are saved, so a field added by an update is visible
 // at first. Hiding never deletes anything that was already saved.
 export const FIELD_GROUPS = [
   {
     id: 'seller',
-    title: 'زانیاری فرۆشیار',
+    title: 'زانیاری فرۆشیار / کڕیار',
     locked: ['ناوی تەواو'],
     fields: [
       { key: 'seller.phones', label: 'ژمارەکانی مۆبایل' },
@@ -14,8 +14,7 @@ export const FIELD_GROUPS = [
       { key: 'seller.personPhoto', label: 'وێنەی فرۆشیار' },
       { key: 'seller.idFront', label: 'ناسنامە (ڕووی پێشەوە)' },
       { key: 'seller.idBack', label: 'ناسنامە (ڕووی دواوە)' },
-      { key: 'seller.fingerprint', label: 'پەنجەمۆر' },
-      { key: 'seller.note', label: 'تێبینی فرۆشیار (پەڕەی فرۆشیاران)' }
+      { key: 'seller.fingerprint', label: 'پەنجەمۆر' }
     ]
   },
   {
@@ -25,19 +24,24 @@ export const FIELD_GROUPS = [
     fields: [
       { key: 'item.gold', label: 'ئاڵتوون' },
       { key: 'item.silver', label: 'زیو' },
-      { key: 'item.type', label: 'جۆری پارچە' },
-      { key: 'item.karat', label: 'عەیار / پاکی' },
+      { key: 'item.karat', label: 'عەیار (9999 / 999)' },
       { key: 'item.code', label: 'کۆد' },
-      { key: 'item.kg', label: 'یەکەی کیلۆ' },
-      { key: 'item.price', label: 'نرخی هەر گرام / کیلۆ' },
+      { key: 'item.images', label: 'وێنەکانی پارچە' }
+    ]
+  },
+  {
+    // Only used while "show prices" is on (FieldsContext)
+    id: 'prices',
+    title: 'نرخ و پارە',
+    fields: [
+      { key: 'item.price', label: 'نرخی هەر گرام' },
       { key: 'item.total', label: 'بڕی پارە و کۆی پارە' },
-      { key: 'item.images', label: 'وێنەکانی پارچە' },
-      { key: 'item.note', label: 'تێبینی پارچە' }
+      { key: 'purchase.currency', label: 'هەڵبژاردنی دراو' }
     ]
   },
   {
     id: 'store',
-    title: 'ئەو دوکانەی پێشتر لێی کڕیوە',
+    title: 'ئەو دوکانەی پێشتر لێی کڕیوە (تەنها کڕین)',
     fields: [
       { key: 'store.name', label: 'ناوی دوکان' },
       { key: 'store.phone', label: 'مۆبایلی دوکان' },
@@ -48,10 +52,9 @@ export const FIELD_GROUPS = [
   },
   {
     id: 'purchase',
-    title: 'کڕین',
+    title: 'کڕین و فرۆشتن',
     fields: [
       { key: 'purchase.date', label: 'بەروار' },
-      { key: 'purchase.currency', label: 'هەڵبژاردنی دراو' },
       { key: 'purchase.note', label: 'تێبینییەکان' }
     ]
   }
@@ -63,5 +66,11 @@ export const SELLER_PHOTOS = [
   { key: 'idBack', label: 'ناسنامە (ڕووی دواوە)' },
   { key: 'fingerprint', label: 'پەنجەمۆر' }
 ]
+
+// Money fields: hidden while the shop has not turned prices on
+export const PRICE_KEYS = ['item.price', 'item.total', 'purchase.currency']
+
+// Fields that were removed from the form. Old records keep their values, they are just not shown.
+export const RETIRED_KEYS = ['item.type', 'item.note', 'item.kg', 'seller.note']
 
 export const groupKeys = (id) => FIELD_GROUPS.find((g) => g.id === id).fields.map((f) => f.key)

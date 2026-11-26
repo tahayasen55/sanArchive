@@ -1,3 +1,4 @@
+import { PRICE_KEYS, RETIRED_KEYS } from '../utils/fields'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 const FieldsContext = createContext(null)
@@ -7,7 +8,11 @@ export function FieldsProvider({ children }) {
   const [state, setState] = useState(null)
 
   const apply = (s) =>
-    setState({ hidden: s?.hiddenFields || [], currency: s?.defaultCurrency === 'USD' ? 'USD' : 'IQD' })
+    setState({
+      hidden: s?.hiddenFields || [],
+      currency: s?.defaultCurrency === 'USD' ? 'USD' : 'IQD',
+      prices: !!s?.showPrices
+    })
 
   const reload = useCallback(
     () =>
@@ -16,7 +21,7 @@ export function FieldsProvider({ children }) {
         .then(apply)
         .catch((e) => {
           console.error(e)
-          setState((old) => old || { hidden: [], currency: 'IQD' })
+          setState((old) => old || { hidden: [], currency: 'IQD', prices: false })
         }),
     []
   )
@@ -27,15 +32,22 @@ export function FieldsProvider({ children }) {
 
   const value = useMemo(() => {
     if (!state) return null
-    const hidden = new Set(state.hidden)
+    const hidden = new Set([...state.hidden, ...RETIRED_KEYS, ...(state.prices ? [] : PRICE_KEYS)])
     return {
       hidden: state.hidden,
       currency: state.currency,
+      prices: state.prices,
       show: (key) => !hidden.has(key),
       reload,
       save: async (changes) => {
-        const next = { hidden: state.hidden, currency: state.currency, ...changes }
-        apply(await window.api.updateFormSettings({ hiddenFields: next.hidden, defaultCurrency: next.currency }))
+        const next = { hidden: state.hidden, currency: state.currency, prices: state.prices, ...changes }
+        apply(
+          await window.api.updateFormSettings({
+            hiddenFields: next.hidden,
+            defaultCurrency: next.currency,
+            showPrices: next.prices
+          })
+        )
       }
     }
   }, [state, reload])

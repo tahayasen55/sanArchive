@@ -8,18 +8,26 @@ import { TextInput, Label } from '../../components/form/inputs'
 import { useFields } from '../../context/FieldsContext'
 import { SELLER_PHOTOS } from '../../utils/fields'
 import { imgSrc, toLatin } from '../../utils/helpers'
+import { kindOf } from '../../utils/kinds'
 
 const PHOTO_ICONS = { personPhoto: Camera, idFront: IdCard, idBack: IdCard, fingerprint: Fingerprint }
 
 // The pictures share all the height that is left
 const PHOTO_HEIGHT = 'flex-1 min-h-32'
 
-/** Step 1: who is selling. */
-export default function SellerStep({ seller, onField, onSelect, onClear, invalid, isActive }) {
+// "2 کڕین · 1 فرۆشتن": how often this person came before
+const visits = (c) =>
+  [c.purchaseCount > 0 && `${c.purchaseCount} کڕین`, c.saleCount > 0 && `${c.saleCount} فرۆشتن`].filter(Boolean).join(' · ')
+
+/** Step 1: who is selling (purchase) or buying (sale). */
+export default function SellerStep({ kind, seller, onField, onSelect, onClear, invalid, isActive }) {
   const { show } = useFields()
+  const k = kindOf(kind)
   const [queue, setQueue] = useState(null)
 
-  const photos = SELLER_PHOTOS.filter((p) => show(`seller.${p.key}`))
+  const photos = SELLER_PHOTOS.filter((p) => show(`seller.${p.key}`)).map((p) =>
+    p.key === 'personPhoto' ? { ...p, label: `وێنەی ${k.person}` } : p
+  )
   const missing = photos.filter((p) => !seller[p.key])
   // The reader takes the fingerprint by itself, the camera is only for the others
   const [readerReady, setReaderReady] = useState(false)
@@ -30,20 +38,20 @@ export default function SellerStep({ seller, onField, onSelect, onClear, invalid
       <section className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm space-y-3 [@media(min-height:850px)]:space-y-6 [@media(min-height:850px)]:[&_input]:py-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h2 className="text-xl font-black text-blue-800 flex items-center gap-2">
-            <User size={24} /> زانیاری فرۆشیار
+            <User size={24} /> زانیاری {k.person}
           </h2>
           {seller.id ? (
             <span className="flex items-center gap-2">
               <span className="text-sm font-bold bg-green-100 text-green-800 px-3 py-1.5 rounded-full flex items-center gap-1">
-                <UserCheck size={16} /> فرۆشیاری تۆمارکراو
-                {seller.purchaseCount ? ` — ${seller.purchaseCount} کڕینی پێشوو` : ''}
+                <UserCheck size={16} /> {k.person}ی تۆمارکراو
+                {visits(seller) ? ` — ${visits(seller)}` : ''}
               </span>
               <button
                 type="button"
                 onClick={onClear}
                 className="text-sm font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-full flex items-center gap-1"
               >
-                <UserPlus size={16} /> فرۆشیاری نوێ
+                <UserPlus size={16} /> {k.person}ی نوێ
               </button>
             </span>
           ) : null}
@@ -249,9 +257,9 @@ function SellerNameInput({ value, onChange, onSelect, invalid }) {
                   {(c.phones || []).join(' , ')}
                 </div>
               </div>
-              {c.purchaseCount > 0 && (
+              {visits(c) && (
                 <span className="text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full font-bold shrink-0">
-                  {c.purchaseCount} کڕین
+                  {visits(c)}
                 </span>
               )}
             </li>

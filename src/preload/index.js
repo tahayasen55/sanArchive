@@ -1,6 +1,22 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
+const docActions = (pre) => {
+  const call = (action) => (arg) => ipcRenderer.invoke(pre + action, arg)
+  return {
+    getPurchases: call('get-purchases'),
+    getPurchase: call('get-purchase'),
+    checkPurchaseSeller: call('check-purchase-seller'),
+    addPurchase: call('add-purchase'),
+    updatePurchase: call('update-purchase'),
+    deletePurchase: call('delete-purchase'),
+    getPrevPurchase: call('get-prev-purchase'),
+    getNextPurchase: call('get-next-purchase'),
+    getNextPurchaseId: call('get-next-purchase-id'),
+    getItemSuggestions: call('get-item-suggestions')
+  }
+}
+
 const api = {
   // Updates
   getUpdate: () => ipcRenderer.invoke('update:get'),
@@ -49,17 +65,8 @@ const api = {
   restoreBackup: (table) => ipcRenderer.invoke('backup:restore', table),
   resetSystem: (table) => ipcRenderer.invoke('backup:reset', table),
 
-  // Gold / Silver purchases
-  getPurchases: (params) => ipcRenderer.invoke('db:get-purchases', params),
-  getPurchase: (id) => ipcRenderer.invoke('db:get-purchase', id),
-  checkPurchaseSeller: (data) => ipcRenderer.invoke('db:check-purchase-seller', data),
-  addPurchase: (data) => ipcRenderer.invoke('db:add-purchase', data),
-  updatePurchase: (data) => ipcRenderer.invoke('db:update-purchase', data),
-  deletePurchase: (id) => ipcRenderer.invoke('db:delete-purchase', id),
-  getPrevPurchase: (id) => ipcRenderer.invoke('db:get-prev-purchase', id),
-  getNextPurchase: (id) => ipcRenderer.invoke('db:get-next-purchase', id),
-  getNextPurchaseId: () => ipcRenderer.invoke('db:get-next-purchase-id'),
-  getItemSuggestions: () => ipcRenderer.invoke('db:get-item-suggestions'),
+  // Gold / Silver purchases and sales: api.docs.buy.addPurchase(...), api.docs.sell.addPurchase(...)
+  docs: { buy: docActions('db:'), sell: docActions('db:sell:') },
 
   // Sellers
   getSellers: (params) => ipcRenderer.invoke('db:get-sellers', params),

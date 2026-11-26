@@ -113,6 +113,28 @@ const TRANSLATIONS = {
   }
 }
 
+// A sale receipt: the shop sells, the person buys
+const SALE_WORDS = {
+  ar: {
+    title: 'سند بيع ذهب وفضة',
+    sellerTitle: 'معلومات المشتري',
+    personPhoto: 'صورة المشتري',
+    itemsTitle: 'تفاصيل القطع المباعة',
+    totalAmount: 'المبلغ الكلي المستلم',
+    sellerSign: 'توقيع المشتري',
+    sellerThumb: 'بصمة المشتري'
+  },
+  ckb: {
+    title: 'پسوولەی فرۆشتنی ئاڵتوون و زیو',
+    sellerTitle: 'زانیاری کڕیار',
+    personPhoto: 'وێنەی کڕیار',
+    itemsTitle: 'وردەکاری پارچە فرۆشراوەکان',
+    totalAmount: 'کۆی گشتی پارەی وەرگیراو',
+    sellerSign: 'واژووی کڕیار',
+    sellerThumb: 'پەنجەمۆری کڕیار'
+  }
+}
+
 const parseDateTime = (data) => {
   let dateStr = '---'
   let timeStr = '---'
@@ -155,17 +177,18 @@ const InfoLine = ({ label, value, ltr }) => (
   </div>
 )
 
-export function PurchasePrintTemplate({ data, settings, printConfig }) {
+export function PurchasePrintTemplate({ kind = 'buy', data, settings, printConfig }) {
   const { show } = useFields()
   if (!data) return null
   const lang = printConfig.lang || 'ckb'
-  const t = TRANSLATIONS[lang] || TRANSLATIONS.ckb
+  const sale = kind === 'sell'
+  const t = { ...(TRANSLATIONS[lang] || TRANSLATIONS.ckb), ...(sale ? SALE_WORDS[lang] || SALE_WORDS.ckb : {}) }
   const seller = data.seller || {}
   const store = data.previousStore || {}
   const items = data.items || []
   const currencyLabel = data.currency === 'USD' ? t.dollar : t.dinar
   const { dateStr, timeStr } = parseDateTime(data)
-  const policies = [settings?.policyText1, settings?.policyText2, settings?.policyText3, settings?.policyText4].filter(
+  const policies = sale ? [] : [settings?.policyText1, settings?.policyText2, settings?.policyText3, settings?.policyText4].filter(
     (p) => p && p.trim()
   )
   // Fields hidden in Settings are not printed
@@ -175,7 +198,7 @@ export function PurchasePrintTemplate({ data, settings, printConfig }) {
     { key: 'address', label: t.storeAddress },
     { key: 'receiptNumber', label: t.receiptNumber, ltr: true }
   ].filter((l) => show(`store.${l.key}`))
-  const hasStore = storeLines.some((l) => store[l.key])
+  const hasStore = !sale && storeLines.some((l) => store[l.key])
   const showPerson = printConfig.showSellerPhotos && show('seller.personPhoto')
   const otherPhotos = printConfig.showSellerPhotos
     ? SELLER_PHOTOS.filter((p) => p.key !== 'personPhoto' && show(`seller.${p.key}`)).map((p) => p.key)
@@ -425,7 +448,7 @@ const SignBox = ({ title, name, color, box }) => (
   </div>
 )
 
-export default function PurchasePrintModal({ isOpen, onClose, data, settings }) {
+export default function PurchasePrintModal({ kind = 'buy', isOpen, onClose, data, settings }) {
   const printRef = useRef(null)
   const [showSettings, setShowSettings] = useState(false)
   const [printConfig, setPrintConfig] = useState(DEFAULT_CONFIG)
@@ -465,7 +488,7 @@ export default function PurchasePrintModal({ isOpen, onClose, data, settings }) 
               {showSettings ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
             </button>
             <h2 className="font-bold text-lg flex items-center gap-2">
-              <Printer size={20} /> چاپکردنی پسوولەی کڕینی #{data.invoiceNumber}
+              <Printer size={20} /> چاپکردنی پسوولەی {kind === 'sell' ? 'فرۆشتنی' : 'کڕینی'} #{data.invoiceNumber}
             </h2>
           </div>
           <div className="flex items-center gap-2 bg-gray-200 rounded p-1" dir="ltr">
@@ -556,14 +579,14 @@ export default function PurchasePrintModal({ isOpen, onClose, data, settings }) 
 
           <div className="flex-1 bg-gray-200/60 p-8 overflow-auto">
             <div style={{ transform: `scale(${scale})`, transformOrigin: 'top center' }} className="shadow-2xl bg-white w-fit mx-auto">
-              <PurchasePrintTemplate data={data} settings={settings} printConfig={printConfig} />
+              <PurchasePrintTemplate kind={kind} data={data} settings={settings} printConfig={printConfig} />
             </div>
           </div>
         </div>
 
         <div style={{ display: 'none' }}>
           <div ref={printRef}>
-            <PurchasePrintTemplate data={data} settings={settings} printConfig={printConfig} />
+            <PurchasePrintTemplate kind={kind} data={data} settings={settings} printConfig={printConfig} />
           </div>
         </div>
       </div>

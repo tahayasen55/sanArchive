@@ -116,7 +116,8 @@ export function searchSellers(term) {
   const rows = db
     .prepare(
       `SELECT s.*,
-        (SELECT COUNT(*) FROM purchases p WHERE p.sellerId = s.id) AS purchaseCount
+        (SELECT COUNT(*) FROM purchases p WHERE p.sellerId = s.id) AS purchaseCount,
+        (SELECT COUNT(*) FROM sales p WHERE p.sellerId = s.id) AS saleCount
        FROM sellers s
        WHERE s.fullName LIKE @like OR s.phones LIKE @like OR s.idNumber LIKE @like
        ORDER BY s.updatedAt DESC
@@ -267,11 +268,13 @@ export function deleteSeller(id) {
   const old = getSellerById(id)
   if (!old) return { success: false, error: 'فرۆشیارەکە نەدۆزرایەوە' }
 
-  const count = db.prepare('SELECT COUNT(*) AS c FROM purchases WHERE sellerId = ?').get(id).c
+  const count =
+    db.prepare('SELECT COUNT(*) AS c FROM purchases WHERE sellerId = ?').get(id).c +
+    db.prepare('SELECT COUNT(*) AS c FROM sales WHERE sellerId = ?').get(id).c
   if (count > 0) {
     return {
       success: false,
-      error: `ناتوانرێت ئەم فرۆشیارە بسڕدرێتەوە چونکە ${count} کڕینی تۆمارکراوی هەیە. سەرەتا کڕینەکان بسڕەوە.`
+      error: `ناتوانرێت ئەم فرۆشیارە بسڕدرێتەوە چونکە ${count} کڕین یان فرۆشتنی تۆمارکراوی هەیە. سەرەتا ئەوانە بسڕەوە.`
     }
   }
 

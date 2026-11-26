@@ -1,7 +1,7 @@
 import db from '../db'
 
 // These IDs match src/renderer/src/config/pages.jsx
-const ALL_ROUTES = ['dashboard', 'new-purchase', 'sellers', 'system-settings']
+const ALL_ROUTES = ['dashboard', 'new-purchase', 'sales', 'new-sale', 'system-settings']
 
 // 1. Initialize Table
 export function initUserTable() {

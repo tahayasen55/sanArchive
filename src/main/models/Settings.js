@@ -60,6 +60,8 @@ export function initSettingsTable() {
   if (!columns.includes('headlineTwo')) db.exec("ALTER TABLE settings ADD COLUMN headlineTwo TEXT DEFAULT ''")
 
   // Names of the form fields the shop does not use (see renderer utils/fields.js)
+  // Prices start hidden; the shop turns them on in the fields popup
+  if (!columns.includes('showPrices')) db.exec('ALTER TABLE settings ADD COLUMN showPrices INTEGER DEFAULT 0')
   if (!columns.includes('hiddenFields')) db.exec("ALTER TABLE settings ADD COLUMN hiddenFields TEXT DEFAULT '[]'")
 
   if (!columns.includes('policyText1')) db.exec("ALTER TABLE settings ADD COLUMN policyText1 TEXT DEFAULT ''")
@@ -130,12 +132,13 @@ const parseList = (text) => {
 }
 
 /** Which fields are hidden and the currency of a new purchase. Saved apart from the shop information. */
-export function updateFormSettings({ hiddenFields, defaultCurrency }) {
+export function updateFormSettings({ hiddenFields, defaultCurrency, showPrices }) {
   db.prepare(
-    'UPDATE settings SET hiddenFields = ?, defaultCurrency = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = 1'
+    'UPDATE settings SET hiddenFields = ?, defaultCurrency = ?, showPrices = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = 1'
   ).run(
     JSON.stringify(Array.isArray(hiddenFields) ? [...new Set(hiddenFields.map(String))] : []),
-    defaultCurrency === 'USD' ? 'USD' : 'IQD'
+    defaultCurrency === 'USD' ? 'USD' : 'IQD',
+    showPrices ? 1 : 0
   )
   return getSettings()
 }
@@ -149,6 +152,7 @@ export function getSettings() {
     return {
       ...result,
       hiddenFields: parseList(result.hiddenFields),
+      showPrices: !!result.showPrices,
       headlineOne: result.headlineOne || '',
       headlineTwo: result.headlineTwo || '',
       socialMedia: result.socialMedia ? JSON.parse(result.socialMedia) : {},

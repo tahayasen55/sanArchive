@@ -1,31 +1,22 @@
-import { useState } from 'react'
-import { Plus, Copy, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import ImageGallery from '../../components/images/ImageGallery'
-import { Choices, keepFocus, NumberInput, TextInput } from '../../components/form/inputs'
+import { keepFocus, NumberInput, TextInput } from '../../components/form/inputs'
 import { useFields } from '../../context/FieldsContext'
-import { imgSrc, num, fmtMoney, KARATS, ITEM_TYPES } from '../../utils/helpers'
+import { imgSrc, num, fmtMoney, KARATS } from '../../utils/helpers'
 
 const THEME = {
   gold: { name: 'ئاڵتوون', chip: 'bg-amber-600 border-amber-600', badge: 'bg-amber-600', box: 'border-amber-400' },
   silver: { name: 'زیو', chip: 'bg-slate-600 border-slate-600', badge: 'bg-slate-600', box: 'border-slate-400' }
 }
-const MORE_KEY = 'item_more_open'
 
 /**
- * Step 2: the pieces. Only weight, karat, price and pictures are on the screen;
- * type, code and note are behind one button. Finished pieces are one line each.
+ * Step 2: the pieces. Metal, karat (9999 / 999), weight in grams, code and pictures,
+ * plus price and amount when the shop shows prices. Finished pieces are one line each.
  */
 export default function ItemsStep({
-  items, openId, setOpenId, currency, suggestions, autoCode, invalid, onItem, onAdd, onDuplicate, onRemove
+  items, openId, setOpenId, currency, suggestions, autoCode, invalid, onItem, onAdd, onRemove
 }) {
   const { show } = useFields()
-  const types = [...new Set([...(suggestions.types || []), ...ITEM_TYPES])].filter((t) => t !== 'هیتر').slice(0, 14)
-  const [more, setMore] = useState(() => localStorage.getItem(MORE_KEY) === '1')
-
-  const toggleMore = () => {
-    localStorage.setItem(MORE_KEY, more ? '0' : '1')
-    setMore(!more)
-  }
 
   return (
     <div className="space-y-3">
@@ -36,14 +27,10 @@ export default function ItemsStep({
             item={item}
             index={index}
             currency={currency}
-            types={types}
             lastPrices={suggestions.lastPrices || {}}
             autoCode={autoCode(item)}
             invalid={invalid === item.id}
-            more={more}
-            onMore={toggleMore}
             onChange={(f, v) => onItem(item.id, f, v)}
-            onDuplicate={() => onDuplicate(item.id)}
             onRemove={() => onRemove(item.id)}
           />
         ) : (
@@ -182,31 +169,19 @@ function Segments({ options, value, onChange, active }) {
   )
 }
 
-function OpenItem({
-  item, index, currency, types, lastPrices, autoCode, invalid, more, onMore, onChange, onDuplicate, onRemove
-}) {
+function OpenItem({ item, index, currency, lastPrices, autoCode, invalid, onChange, onRemove }) {
   const { show } = useFields()
   const theme = THEME[item.metal]
   const metals = ['gold', 'silver'].filter((m) => show(`item.${m}`) || item.metal === m)
   const iqd = currency !== 'USD'
   const money = iqd ? 'دینار' : '$'
   const lastPrice = lastPrices[[item.metal, item.karat, item.unit, currency].join('|')]
-  const canKg = show('item.kg') || item.unit === 'kg'
 
-  // A karat that is not in the short list stays visible as its own button
-  const karats = KARATS[item.metal]
-  const karatOptions = item.karat && !karats.includes(item.karat) ? [...karats, item.karat] : karats
-
-  const extras = [
-    show('item.type') && 'جۆر',
-    show('item.code') && 'کۆد',
-    show('item.note') && 'تێبینی'
-  ].filter(Boolean)
-  const summary = [show('item.type') && item.type, show('item.code') && (item.code || autoCode), show('item.note') && item.note]
-    .filter(Boolean)
+  // An old karat (21, 925 ...) stays visible as its own button
+  const karatOptions = item.karat && !KARATS.includes(item.karat) ? [...KARATS, item.karat] : KARATS
 
   return (
-    <section className={`bg-white p-4 rounded-xl border-2 shadow-sm space-y-3 [@media(min-height:850px)]:p-6 [@media(min-height:850px)]:space-y-5 [@media(min-height:850px)]:[&_[inputmode]]:py-4 [@media(min-height:850px)]:[&_[inputmode]]:text-2xl ${theme.box}`}>
+    <section className={`bg-white p-4 rounded-xl border-2 shadow-sm space-y-3 [@media(min-height:850px)]:p-6 [@media(min-height:850px)]:space-y-5 [@media(min-height:850px)]:[&_[inputmode]]:py-4 [@media(min-height:850px)]:[&_[inputmode]]:text-2xl [@media(min-height:850px)]:[&_input]:py-4 [@media(min-height:850px)]:[&_input]:text-2xl ${theme.box}`}>
       <div className="flex items-center gap-3 flex-wrap">
         <NumberBadge item={item} index={index} />
         {metals.length > 1 ? (
@@ -242,21 +217,22 @@ function OpenItem({
             value={item.weight}
             onChange={(v) => onChange('weight', v)}
           >
-            {canKg ? (
-              <Segments
-                options={[
-                  ['g', 'گرام'],
-                  ['kg', 'کیلۆ']
-                ]}
-                value={item.unit}
-                onChange={(u) => onChange('unit', u)}
-                active={() => 'bg-gray-800'}
-              />
-            ) : (
-              <span className="px-2 self-center text-sm font-black text-gray-700">گرام</span>
-            )}
+            <span className="px-2 self-center text-sm font-black text-gray-700">{unitName(item)}</span>
           </NumberInput>
         </div>
+
+        {show('item.code') && (
+          <div className="flex-1 min-w-44">
+            <TextInput
+              label="کۆد"
+              value={item.code}
+              onChange={(v) => onChange('code', v.replace(/^\s+/, ''))}
+              placeholder={autoCode ? `${autoCode} (خۆکار)` : ''}
+              dir="ltr"
+              className="font-mono"
+            />
+          </div>
+        )}
 
         {show('item.price') && (
           <div className="flex-1 min-w-44">
@@ -301,73 +277,6 @@ function OpenItem({
           </div>
         )}
       </div>
-
-      {extras.length > 0 && (
-        <button
-          type="button"
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          onClick={onMore}
-          aria-expanded={more}
-          className="flex items-center gap-1 text-sm font-bold text-gray-600 hover:text-blue-700"
-        >
-          {more ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          {extras.join('، ')}
-          {!more && summary.length > 0 && (
-            <span className="text-gray-900">
-              {': '}
-              {summary.map((x, i) => (
-                <bdi key={i}>{(i ? ' · ' : '') + x}</bdi>
-              ))}
-            </span>
-          )}
-        </button>
-      )}
-
-      {more && extras.length > 0 && (
-        <div className="space-y-3">
-          {show('item.type') && (
-            <Choices
-              label="جۆری پارچە"
-              value={item.type}
-              options={types}
-              onChange={(v) => onChange('type', v)}
-              active={theme.chip}
-            />
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-            {show('item.karat') && (
-              <TextInput
-                label={item.metal === 'gold' ? 'عەیاری تر' : 'پاکی تر'}
-                value={karats.includes(item.karat) ? '' : item.karat}
-                onChange={(v) => onChange('karat', v)}
-                data-skip="1"
-                dir="ltr"
-              />
-            )}
-            {show('item.code') && (
-              <TextInput
-                label="کۆد"
-                value={item.code}
-                onChange={(v) => onChange('code', v.replace(/^\s+/, ''))}
-                placeholder={autoCode ? `${autoCode} (خۆکار)` : ''}
-                dir="ltr"
-                className="font-mono"
-              />
-            )}
-            {show('item.note') && (
-              <TextInput label="تێبینی پارچە" value={item.note} onChange={(v) => onChange('note', v)} />
-            )}
-            <button
-              type="button"
-              onClick={onDuplicate}
-              className="flex items-center justify-center gap-2 py-2.5 rounded-lg bg-blue-50 text-blue-800 hover:bg-blue-100 font-black"
-            >
-              <Copy size={18} /> کۆپیکردنی پارچە
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   )
 }

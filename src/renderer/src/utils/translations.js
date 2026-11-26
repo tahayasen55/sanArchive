@@ -2,7 +2,8 @@ export const translations = {
   ckb: {
     'nav.dashboard': 'کڕینەکان',
     'nav.new-purchase': 'کڕینی ئاڵتوون / زیو',
-    'nav.sellers': 'فرۆشیاران',
+    'nav.sales': 'فرۆشتنەکان',
+    'nav.new-sale': 'فرۆشتنی ئاڵتوون / زیو',
     'nav.system-settings': 'ڕێکخستنەکان',
     // Navigation
     
@@ -86,7 +87,8 @@ export const translations = {
   ar: {
     'nav.dashboard': 'عمليات الشراء',
     'nav.new-purchase': 'شراء ذهب / فضة',
-    'nav.sellers': 'البائعين',
+    'nav.sales': 'عمليات البيع',
+    'nav.new-sale': 'بيع ذهب / فضة',
     'nav.system-settings': 'الإعدادات',
     // Navigation
     // General Actions
@@ -169,7 +171,8 @@ export const translations = {
   en: {
     'nav.dashboard': 'Purchases',
     'nav.new-purchase': 'Buy Gold / Silver',
-    'nav.sellers': 'Sellers',
+    'nav.sales': 'Sales',
+    'nav.new-sale': 'Sell Gold / Silver',
     'nav.system-settings': 'Settings',
     // Navigation
 

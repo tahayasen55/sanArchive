@@ -2,7 +2,7 @@ import db from '../db'
 import { cleanFileName, deleteImage } from '../imageHandler'
 
 /**
- * Checks whether an image file is still used by any seller or purchase.
+ * Checks whether an image file is still used by any seller, purchase or sale.
  * Purchases keep a copy of the seller pictures, so a picture is only deleted
  * from disk when nothing in the database points to it any more.
  */
@@ -20,14 +20,16 @@ export function isImageReferenced(filename) {
     .get({ name })
   if (seller) return true
 
-  const purchase = db
-    .prepare(
-      `SELECT 1 FROM purchases
-       WHERE seller LIKE @like OR items LIKE @like OR previousStore LIKE @like
-       LIMIT 1`
-    )
-    .get({ like })
-  return !!purchase
+  return ['purchases', 'sales'].some(
+    (table) =>
+      !!db
+        .prepare(
+          `SELECT 1 FROM ${table}
+           WHERE seller LIKE @like OR items LIKE @like OR previousStore LIKE @like
+           LIMIT 1`
+        )
+        .get({ like })
+  )
 }
 
 /** Deletes the given files from disk if they are not used anywhere. */

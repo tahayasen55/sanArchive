@@ -7,9 +7,9 @@ import { errMsg } from '../../utils/helpers'
 
 const METALS = ['item.gold', 'item.silver']
 
-/** Popup that shows or hides every field of the purchase form. Each change is saved at once. */
+/** Popup that shows or hides every field of the purchase / sale form. Each change is saved at once. */
 export default function FieldsModal({ onClose }) {
-  const { hidden, currency, save } = useFields()
+  const { hidden, currency, prices, save } = useFields()
   const [saved, setSaved] = useState(0)
   const [busy, setBusy] = useState(false)
   const boxRef = useRef(null)
@@ -46,7 +46,7 @@ export default function FieldsModal({ onClose }) {
   }
 
   // The short groups share the last column
-  const columns = [['seller'], ['item'], ['store', 'purchase']].map((ids) =>
+  const columns = [['seller'], ['item', 'prices'], ['store', 'purchase']].map((ids) =>
     ids.map((id) => FIELD_GROUPS.find((g) => g.id === id))
   )
 
@@ -93,12 +93,15 @@ export default function FieldsModal({ onClose }) {
             <div key={groups[0].id} className="space-y-5">
               {groups.map((group) => {
                 const anyVisible = group.fields.some((f) => !hidden.includes(f.key) && !METALS.includes(f.key))
+                // The money fields only matter while prices are on
+                const off = group.id === 'prices' && !prices
                 return (
                   <section key={group.id}>
                     <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-gray-200">
                       <h3 className="font-black text-gray-900">{group.title}</h3>
                       <button
                         type="button"
+                        hidden={off}
                         onClick={() => setGroup(group, !anyVisible)}
                         className="flex items-center gap-1 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold shrink-0"
                       >
@@ -106,7 +109,12 @@ export default function FieldsModal({ onClose }) {
                         {anyVisible ? 'شاردنەوەی هەموو' : 'نیشاندانی هەموو'}
                       </button>
                     </div>
-                    <div className="divide-y divide-gray-100">
+                    {group.id === 'prices' && (
+                      <div className={`mt-2 rounded-xl border-2 ${prices ? 'border-green-300 bg-green-50' : 'border-gray-200 bg-gray-50'}`}>
+                        <Switch id="prices" label="نیشاندانی نرخ و پارە لە کڕین و فرۆشتن" on={prices} onClick={() => apply({ prices: !prices })} />
+                      </div>
+                    )}
+                    <div className={`divide-y divide-gray-100 ${off ? 'hidden' : ''}`}>
                       {(group.locked || []).map((label) => (
                         <div key={label} className="flex items-center justify-between px-2 py-2 text-gray-600">
                           <span className="font-bold text-sm">{label}</span>
@@ -124,9 +132,9 @@ export default function FieldsModal({ onClose }) {
                           onClick={() => toggle(f.key)}
                         />
                       ))}
-                      {group.id === 'purchase' && (
+                      {group.id === 'prices' && (
                         <label className="flex items-center justify-between px-2 py-2 gap-3">
-                          <span className="font-bold text-sm text-gray-900">دراوی کڕینی نوێ</span>
+                          <span className="font-bold text-sm text-gray-900">دراوی پسوولەی نوێ</span>
                           <select
                             value={currency}
                             onChange={(e) => apply({ currency: e.target.value })}

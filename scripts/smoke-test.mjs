@@ -80,22 +80,31 @@ async function withApp(code) {
 }
 
 const READ = `(async () => {
-  const p = await window.api.getPurchases({ page: 1, pageSize: 10 })
+  const p = await window.api.docs.buy.getPurchases({ page: 1, pageSize: 10 })
+  const sa = await window.api.docs.sell.getPurchases({ page: 1, pageSize: 10 })
   const u = await window.api.getUsers({ page: 1, pageSize: 10 })
   const s = await window.api.getSellers({ page: 1, pageSize: 10 })
-  return JSON.stringify({ visible: document.body.innerText.trim().length > 0, purchases: p.data, users: u.users, sellers: s.sellers.map((x) => x.fullName + x.phones) })
+  return JSON.stringify({ visible: document.body.innerText.trim().length > 0, purchases: p.data, sales: sa.data, users: u.users, sellers: s.sellers.map((x) => x.fullName + x.phones) })
 })()`
 
 try {
-  await withApp(`window.api.addPurchase({
-    seller: { fullName: 'Smoke Test', phones: ['1', '2'], idNumber: 'X1' },
-    items: [{ metal: 'gold', code: 'G1', weight: 5, price: 10, images: [] }]
-  }).then((p) => p.invoiceNumber)`)
+  await withApp(`(async () => {
+    await window.api.docs.buy.addPurchase({
+      seller: { fullName: 'Smoke Test', phones: ['1', '2'], idNumber: 'X1' },
+      items: [{ metal: 'gold', karat: '9999', code: 'G1', weight: 5, price: 10, images: [] }]
+    })
+    const sale = await window.api.docs.sell.addPurchase({
+      seller: { fullName: 'Smoke Test', phones: ['1', '2'], idNumber: 'X1' },
+      items: [{ metal: 'silver', karat: '999', code: 'S1', weight: 7, images: [] }]
+    })
+    return sale.invoiceNumber
+  })()`)
   const first = await withApp(READ)
   const second = await withApp(READ)
   const parsed = JSON.parse(first)
   if (!parsed.visible) throw new Error('The window is empty')
   if (parsed.purchases.length !== 1 || parsed.purchases[0].totalGoldWeight !== 5) throw new Error('The purchase was lost')
+  if (parsed.sales.length !== 1 || parsed.sales[0].totalSilverWeight !== 7) throw new Error('The sale was lost')
   if (first !== second) throw new Error('Data changed after a restart')
   console.log('Smoke test passed')
   process.exit(0)

@@ -1,12 +1,13 @@
 export const translations = {
   ckb: {
     'nav.dashboard': 'کڕینەکان',
-    'nav.new-purchase': 'کڕینی ئاڵتوون / زیو',
+    'nav.new-purchase': 'کڕینی زێر / زیو',
     'nav.sales': 'فرۆشتنەکان',
-    'nav.new-sale': 'فرۆشتنی ئاڵتوون / زیو',
+    'nav.new-sale': 'فرۆشتنی زێر / زیو',
+    'nav.daily-sheet': 'پەڕەی ڕۆژانە',
     'nav.system-settings': 'ڕێکخستنەکان',
     // Navigation
-    
+
     // General Actions
     'action.add': 'زیادکردن',
     'action.edit': 'دەستکاری',
@@ -20,9 +21,8 @@ export const translations = {
     'app.loading': 'چاوەڕوانبە...',
     'app.save': 'پاشەکەوتکردن',
 
-
     // Time Presets
-    
+
     // Login
     'login.title': 'چوونەژوورەوە',
     'login.username': 'ناوی بەکارهێنەر',
@@ -33,7 +33,7 @@ export const translations = {
 
     // Dashboard
     'dash.no_data': 'داتا نییە بۆ ئەم ماوەیە',
-    
+
     // Users Page
     'users.title': 'بەڕێوەبردنی بەکارهێنەران',
     'users.name': 'ناو',
@@ -41,10 +41,6 @@ export const translations = {
     'users.permissions': 'دەسەڵاتەکان',
     'users.note': 'تێبینی',
     'users.add_new': 'زیادکردنی بەکارهێنەر',
-    
-    
-
-    
 
     // Backup Page
     'backup.title': 'بەڕێوەبردنی داتابەیس',
@@ -55,7 +51,7 @@ export const translations = {
     'backup.verify': 'سەلماندنی ناسنامە',
     'backup.warning': 'ئاگاداربە: ئەم کردارە زانیارییەکان دەسڕێتەوە!',
     'backup.success': 'کردارەکە بە سەرکەوتوویی ئەنجامدرا',
-    
+
     // Settings
     'settings.title': 'ڕێکخستنەکان',
     'settings.success': 'گۆڕانکارییەکان پاشەکەوت کران',
@@ -76,12 +72,9 @@ export const translations = {
     'settings.policy': 'بڕگە',
     'settings.policy_text': 'ناوەڕۆک',
     'settings.policy_text_ph': 'ناوەڕۆکی مەرج بنووسە لێرە...',
-    'settings.policies': 'دانپێدانانی فرۆشیار (لە چاپدا دەردەکەوێت)',
+    'settings.policies': 'دانپێدانانی فرۆشیار (لە چاپدا دەردەکەوێت)'
 
     // Print Preview
-
- 
-
   },
 
   ar: {
@@ -89,6 +82,7 @@ export const translations = {
     'nav.new-purchase': 'شراء ذهب / فضة',
     'nav.sales': 'عمليات البيع',
     'nav.new-sale': 'بيع ذهب / فضة',
+    'nav.daily-sheet': 'الصفحة اليومية',
     'nav.system-settings': 'الإعدادات',
     // Navigation
     // General Actions
@@ -125,11 +119,6 @@ export const translations = {
     'users.note': 'ملاحظة',
     'users.add_new': 'إضافة مستخدم',
 
-
-
-
-    
-
     // Backup
     'backup.title': 'إدارة قاعدة البيانات',
     'backup.tables': 'الجداول',
@@ -158,14 +147,11 @@ export const translations = {
     'settings.phone2': 'هاتف 2',
     'settings.headlineOne': 'العنوان الرئيسي 1',
     // Print Preview
- 
-
-
 
     'settings.policy': 'بند',
     'settings.policy_text': 'النص',
     'settings.policy_text_ph': 'اكتب نص البند هنا...',
-    'settings.policies': 'إقرار البائع (يظهر في الطباعة)',
+    'settings.policies': 'إقرار البائع (يظهر في الطباعة)'
   },
 
   en: {
@@ -210,11 +196,6 @@ export const translations = {
     'users.note': 'Note',
     'users.add_new': 'Add User',
 
-
-
-
-
-
     // Backup
     'backup.title': 'Database Management',
     'backup.tables': 'Tables',
@@ -245,11 +226,8 @@ export const translations = {
     'settings.policy': 'Clause',
     'settings.policy_text': 'Content',
     'settings.policy_text_ph': 'Enter policy text here...',
-    'settings.policies': 'Seller declaration (printed)',
+    'settings.policies': 'Seller declaration (printed)'
 
     // Print Preview
-
-
-
   }
 }

@@ -2,10 +2,10 @@ import { Plus, Trash2 } from 'lucide-react'
 import ImageGallery from '../../components/images/ImageGallery'
 import { keepFocus, NumberInput, TextInput } from '../../components/form/inputs'
 import { useFields } from '../../context/FieldsContext'
-import { imgSrc, num, fmtMoney, KARATS } from '../../utils/helpers'
+import { imgSrc, num, fmtMoney, karatsFor } from '../../utils/helpers'
 
 const THEME = {
-  gold: { name: 'ئاڵتوون', chip: 'bg-amber-600 border-amber-600', badge: 'bg-amber-600', box: 'border-amber-400' },
+  gold: { name: 'زێر', chip: 'bg-amber-600 border-amber-600', badge: 'bg-amber-600', box: 'border-amber-400' },
   silver: { name: 'زیو', chip: 'bg-slate-600 border-slate-600', badge: 'bg-slate-600', box: 'border-slate-400' }
 }
 
@@ -54,7 +54,7 @@ export default function ItemsStep({
             onClick={() => onAdd('gold')}
             className="flex-1 flex items-center justify-center gap-2 py-3 border-2 border-dashed border-amber-500 text-amber-800 bg-white hover:bg-amber-50 rounded-xl font-black text-lg"
           >
-            <Plus size={20} /> ئاڵتوون
+            <Plus size={20} /> زێر
           </button>
         )}
         {show('item.silver') && (
@@ -178,7 +178,8 @@ function OpenItem({ item, index, currency, lastPrices, autoCode, invalid, onChan
   const lastPrice = lastPrices[[item.metal, item.karat, item.unit, currency].join('|')]
 
   // An old karat (21, 925 ...) stays visible as its own button
-  const karatOptions = item.karat && !KARATS.includes(item.karat) ? [...KARATS, item.karat] : KARATS
+  const karats = karatsFor(item.metal)
+  const karatOptions = item.karat && !karats.includes(item.karat) ? [...karats, item.karat] : karats
 
   return (
     <section className={`bg-white p-4 rounded-xl border-2 shadow-sm space-y-3 [@media(min-height:850px)]:p-6 [@media(min-height:850px)]:space-y-5 [@media(min-height:850px)]:[&_[inputmode]]:py-4 [@media(min-height:850px)]:[&_[inputmode]]:text-2xl [@media(min-height:850px)]:[&_input]:py-4 [@media(min-height:850px)]:[&_input]:text-2xl ${theme.box}`}>

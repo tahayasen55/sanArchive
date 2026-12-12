@@ -13,7 +13,7 @@ import SellerStep from './SellerStep'
 import ItemsStep from './ItemsStep'
 import FinishStep from './FinishStep'
 import {
-  errMsg, num, round, toGrams, toLatin, fmtWeight, getLocalDatetime, newId, KARATS, DEFAULT_KARAT
+  errMsg, num, round, toGrams, toLatin, fmtWeight, getLocalDatetime, newId, karatsFor, DEFAULT_KARAT
 } from '../../utils/helpers'
 import { kindOf, docApi } from '../../utils/kinds'
 
@@ -291,8 +291,8 @@ export default function PurchaseForm({ kind = 'buy', initialData, onSaveSuccess,
       items: p.items.map((it) => {
         if (it.id !== id) return it
         const next = { ...it, [field]: value }
-        // Both metals have the same purities: a chosen one stays
-        if (field === 'metal' && (it.karatAuto || !KARATS.includes(it.karat))) {
+        // A chosen purity stays if the new metal has it too
+        if (field === 'metal' && (it.karatAuto || !karatsFor(value).includes(it.karat))) {
           next.karat = DEFAULT_KARAT[value]
           next.karatAuto = true
         }
@@ -792,7 +792,7 @@ export default function PurchaseForm({ kind = 'buy', initialData, onSaveSuccess,
             </h3>
             <SummaryRow label="ژمارەی پارچەکان" value={totals.count} />
             {(show('item.gold') || totals.gold > 0) && (
-              <SummaryRow label="کێشی ئاڵتوون" value={fmtWeight(totals.gold)} color="text-amber-900 bg-amber-50 border-amber-200" />
+              <SummaryRow label="کێشی زێر" value={fmtWeight(totals.gold)} color="text-amber-900 bg-amber-50 border-amber-200" />
             )}
             {(show('item.silver') || totals.silver > 0) && (
               <SummaryRow label="کێشی زیو" value={fmtWeight(totals.silver)} color="text-slate-800 bg-slate-50 border-slate-200" />

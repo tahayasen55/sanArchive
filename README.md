@@ -1,10 +1,10 @@
-# Gold Silver Archive — ئەرشیفی کڕینی ئاڵتوون و زیو
+# Gold Silver Archive — ئەرشیفی کڕینی زێر و زیو
 
 Desktop app (Electron + React + SQLite) for shops that **buy gold and silver** from people.
 
 ## What it does
 
-- **کڕینی ئاڵتوون / زیو (new purchase)** — three steps: seller, pieces, finish. Enter moves to the next field and Kurdish digits work:
+- **کڕینی زێر / زیو (new purchase)** — three steps: seller, pieces, finish. Enter moves to the next field and Kurdish digits work:
   - Seller: full name, **several phone numbers**, ID number, address, job.
   - Seller pictures: **person photo, ID front, ID back, fingerprint** (file, camera, drag & drop, or Ctrl+V paste).
   - The store the seller bought the items from before (name, phone, address, old receipt number + picture).

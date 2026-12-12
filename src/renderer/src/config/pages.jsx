@@ -2,8 +2,9 @@
 import Dashboard from '../pages/Dashboard'
 import PurchaseForm from '../pages/Purchase/PurchaseForm'
 import SystemSettings from '../pages/settings/SystemSettings'
+import DailySheet from '../pages/DailySheet'
 
-import { LayoutDashboard, ShoppingBag, Store, Receipt, Settings as SettingsIcon } from 'lucide-react'
+import { LayoutDashboard, ShoppingBag, Store, Receipt, Sheet, Settings as SettingsIcon } from 'lucide-react'
 
 // The "id" values are also used for user permissions (models/User.js)
 export const PAGES = [
@@ -20,7 +21,7 @@ export const PAGES = [
     path: '/new-purchase',
     component: <PurchaseForm kind="buy" />,
     icon: ShoppingBag,
-    title: 'کڕینی ئاڵتوون / زیو',
+    title: 'کڕینی زێر / زیو',
     showInSidebar: true
   },
   {
@@ -36,7 +37,15 @@ export const PAGES = [
     path: '/new-sale',
     component: <PurchaseForm kind="sell" />,
     icon: Store,
-    title: 'فرۆشتنی ئاڵتوون / زیو',
+    title: 'فرۆشتنی زێر / زیو',
+    showInSidebar: true
+  },
+  {
+    id: 'daily-sheet',
+    path: '/daily',
+    component: <DailySheet />,
+    icon: Sheet,
+    title: 'پەڕەی ڕۆژانە',
     showInSidebar: true
   },
   {

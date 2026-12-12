@@ -22,7 +22,7 @@ export const FIELD_GROUPS = [
     title: 'پارچەکان',
     locked: ['کێش'],
     fields: [
-      { key: 'item.gold', label: 'ئاڵتوون' },
+      { key: 'item.gold', label: 'زێر' },
       { key: 'item.silver', label: 'زیو' },
       { key: 'item.karat', label: 'عەیار (9999 / 999)' },
       { key: 'item.code', label: 'کۆد' },

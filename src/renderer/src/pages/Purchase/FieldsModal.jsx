@@ -21,7 +21,7 @@ export default function FieldsModal({ onClose }) {
   const apply = async (changes) => {
     if (busy) return
     if (changes.hidden && METALS.every((k) => changes.hidden.includes(k))) {
-      return appAlert('پێویستە لانیکەم یەکێک لە ئاڵتوون یان زیو دیار بێت', 'error')
+      return appAlert('پێویستە لانیکەم یەکێک لە زێر یان زیو دیار بێت', 'error')
     }
     setBusy(true)
     try {

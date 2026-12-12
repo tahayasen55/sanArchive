@@ -74,7 +74,16 @@ const api = {
   searchSellers: (q) => ipcRenderer.invoke('db:search-sellers', q),
   addSeller: (data) => ipcRenderer.invoke('db:add-seller', data),
   updateSeller: (data) => ipcRenderer.invoke('db:update-seller', data),
-  deleteSeller: (id) => ipcRenderer.invoke('db:delete-seller', id)
+  deleteSeller: (id) => ipcRenderer.invoke('db:delete-seller', id),
+
+  // Daily sheet (one sheet of buy / sell rows per day)
+  daily: {
+    get: (day) => ipcRenderer.invoke('db:daily:get', day),
+    days: () => ipcRenderer.invoke('db:daily:days'),
+    add: (entry) => ipcRenderer.invoke('db:daily:add', entry),
+    update: (entry) => ipcRenderer.invoke('db:daily:update', entry),
+    delete: (id) => ipcRenderer.invoke('db:daily:delete', id)
+  }
 }
 
 if (process.contextIsolated) {

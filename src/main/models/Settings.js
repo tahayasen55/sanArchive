@@ -3,23 +3,26 @@ import db from '../db'
 // Define the default settings from your backup
 const defaultSettings = {
   id: 1,
-  companyName: "دوکانی ئاڵتوون و زیو",
-  address: "",
-  headlineOne: "بۆ کڕین و فرۆشتنی ئاڵتوون و زیو",
-  headlineTwo: "",
-  note: "",
-  phone1: "",
-  phone2: "",
-  logo: "",
-  socialMedia: "{}",
-  defaultCurrency: "IQD",
+  companyName: 'دوکانی زێر و زیو',
+  address: '',
+  headlineOne: 'بۆ کڕین و فرۆشتنی زێر و زیو',
+  headlineTwo: '',
+  note: '',
+  phone1: '',
+  phone2: '',
+  logo: '',
+  socialMedia: '{}',
+  defaultCurrency: 'IQD',
   currencyExchangeRate: 1500,
-  defaultLanguage: "ckb",
-  printers: "[]",
-  policyText1: "من وەک فرۆشیاری ناوبراو لە سەرەوە دان بەوەدا دەنێم کە ئەو زێڕ و زیوانەی لەم پسوولەیەدا هاتوون موڵکی تایبەتی خۆمن و دوورن لە هەر گومان و ناکۆکییەک",
-  policyText2: "هەموو بەرپرسیارێتییەکی یاسایی لە ئەستۆ دەگرم ئەگەر دەرکەوت کە پارچەکان دزراون یان موڵکی کەسێکی ترن",
-  policyText3: "هەموو ئەو بڕە پارەیەی لە سەرەوە هاتووە وەرمگرتووە و دوای واژووکردن مافی داواکردنی هیچ بڕە پارەیەکی زیادەم نییە",
-  policyText4: ""
+  defaultLanguage: 'ckb',
+  printers: '[]',
+  policyText1:
+    'من وەک فرۆشیاری ناوبراو لە سەرەوە دان بەوەدا دەنێم کە ئەو زێڕ و زیوانەی لەم پسوولەیەدا هاتوون موڵکی تایبەتی خۆمن و دوورن لە هەر گومان و ناکۆکییەک',
+  policyText2:
+    'هەموو بەرپرسیارێتییەکی یاسایی لە ئەستۆ دەگرم ئەگەر دەرکەوت کە پارچەکان دزراون یان موڵکی کەسێکی ترن',
+  policyText3:
+    'هەموو ئەو بڕە پارەیەی لە سەرەوە هاتووە وەرمگرتووە و دوای واژووکردن مافی داواکردنی هیچ بڕە پارەیەکی زیادەم نییە',
+  policyText4: ''
 }
 
 // 1. Initialize Table
@@ -50,24 +53,36 @@ export function initSettingsTable() {
   `)
 
   // --- Robust Migrations ---
-  const columns = db.pragma('table_info(settings)').map(c => c.name)
+  const columns = db.pragma('table_info(settings)').map((c) => c.name)
 
-  if (!columns.includes('defaultCurrency')) db.exec("ALTER TABLE settings ADD COLUMN defaultCurrency TEXT DEFAULT 'IQD'")
-  if (!columns.includes('currencyExchangeRate')) db.exec("ALTER TABLE settings ADD COLUMN currencyExchangeRate REAL DEFAULT 1500")
-  if (!columns.includes('defaultLanguage')) db.exec("ALTER TABLE settings ADD COLUMN defaultLanguage TEXT DEFAULT 'ckb'")
-  if (!columns.includes('printers')) db.exec("ALTER TABLE settings ADD COLUMN printers TEXT DEFAULT '[]'")
-  if (!columns.includes('headlineOne')) db.exec("ALTER TABLE settings ADD COLUMN headlineOne TEXT DEFAULT ''")
-  if (!columns.includes('headlineTwo')) db.exec("ALTER TABLE settings ADD COLUMN headlineTwo TEXT DEFAULT ''")
+  if (!columns.includes('defaultCurrency'))
+    db.exec("ALTER TABLE settings ADD COLUMN defaultCurrency TEXT DEFAULT 'IQD'")
+  if (!columns.includes('currencyExchangeRate'))
+    db.exec('ALTER TABLE settings ADD COLUMN currencyExchangeRate REAL DEFAULT 1500')
+  if (!columns.includes('defaultLanguage'))
+    db.exec("ALTER TABLE settings ADD COLUMN defaultLanguage TEXT DEFAULT 'ckb'")
+  if (!columns.includes('printers'))
+    db.exec("ALTER TABLE settings ADD COLUMN printers TEXT DEFAULT '[]'")
+  if (!columns.includes('headlineOne'))
+    db.exec("ALTER TABLE settings ADD COLUMN headlineOne TEXT DEFAULT ''")
+  if (!columns.includes('headlineTwo'))
+    db.exec("ALTER TABLE settings ADD COLUMN headlineTwo TEXT DEFAULT ''")
 
   // Names of the form fields the shop does not use (see renderer utils/fields.js)
   // Prices start hidden; the shop turns them on in the fields popup
-  if (!columns.includes('showPrices')) db.exec('ALTER TABLE settings ADD COLUMN showPrices INTEGER DEFAULT 0')
-  if (!columns.includes('hiddenFields')) db.exec("ALTER TABLE settings ADD COLUMN hiddenFields TEXT DEFAULT '[]'")
+  if (!columns.includes('showPrices'))
+    db.exec('ALTER TABLE settings ADD COLUMN showPrices INTEGER DEFAULT 0')
+  if (!columns.includes('hiddenFields'))
+    db.exec("ALTER TABLE settings ADD COLUMN hiddenFields TEXT DEFAULT '[]'")
 
-  if (!columns.includes('policyText1')) db.exec("ALTER TABLE settings ADD COLUMN policyText1 TEXT DEFAULT ''")
-  if (!columns.includes('policyText2')) db.exec("ALTER TABLE settings ADD COLUMN policyText2 TEXT DEFAULT ''")
-  if (!columns.includes('policyText3')) db.exec("ALTER TABLE settings ADD COLUMN policyText3 TEXT DEFAULT ''")
-  if (!columns.includes('policyText4')) db.exec("ALTER TABLE settings ADD COLUMN policyText4 TEXT DEFAULT ''")
+  if (!columns.includes('policyText1'))
+    db.exec("ALTER TABLE settings ADD COLUMN policyText1 TEXT DEFAULT ''")
+  if (!columns.includes('policyText2'))
+    db.exec("ALTER TABLE settings ADD COLUMN policyText2 TEXT DEFAULT ''")
+  if (!columns.includes('policyText3'))
+    db.exec("ALTER TABLE settings ADD COLUMN policyText3 TEXT DEFAULT ''")
+  if (!columns.includes('policyText4'))
+    db.exec("ALTER TABLE settings ADD COLUMN policyText4 TEXT DEFAULT ''")
 
   // --- CHECK & SEED DATA ---
   // Check if row 1 exists
@@ -147,7 +162,7 @@ export function updateFormSettings({ hiddenFields, defaultCurrency, showPrices }
 export function getSettings() {
   const stmt = db.prepare('SELECT * FROM settings WHERE id = 1')
   const result = stmt.get()
-  
+
   if (result) {
     return {
       ...result,
@@ -160,19 +175,32 @@ export function getSettings() {
       policyText1: result.policyText1 || '',
       policyText2: result.policyText2 || '',
       policyText3: result.policyText3 || '',
-      policyText4: result.policyText4 || '',
+      policyText4: result.policyText4 || ''
     }
   }
   return {}
 }
 
 export function updateSettings(data) {
-  const { 
-    companyName, address, headlineOne, headlineTwo, note, phone1, phone2, logo, socialMedia,
-    currencyExchangeRate, defaultLanguage, printers,
-    policyText1, policyText2, policyText3, policyText4
+  const {
+    companyName,
+    address,
+    headlineOne,
+    headlineTwo,
+    note,
+    phone1,
+    phone2,
+    logo,
+    socialMedia,
+    currencyExchangeRate,
+    defaultLanguage,
+    printers,
+    policyText1,
+    policyText2,
+    policyText3,
+    policyText4
   } = data
-  
+
   const stmt = db.prepare(`
     UPDATE settings 
     SET companyName = @companyName,

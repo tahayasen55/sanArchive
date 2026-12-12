@@ -107,7 +107,7 @@ export default function Login({ onLogin }) {
             <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
               {shop?.companyName || t('login.title')}
             </h1>
-            <p className="text-sm text-slate-500 font-bold mt-1">سیستەمی ئەرشیفی کڕینی ئاڵتوون و زیو</p>
+            <p className="text-sm text-slate-500 font-bold mt-1">سیستەمی ئەرشیفی کڕینی زێر و زیو</p>
         </div>
 
         <div className="p-8 pt-6">

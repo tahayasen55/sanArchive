@@ -17,6 +17,7 @@ import { setupBackupHandlers, runAutoBackup } from './handlers/backupHandler'
 import { initSellerTable } from './models/Seller'
 import { initPurchaseTable } from './models/Purchase'
 import { setupPurchaseHandlers } from './handlers/purchaseHandler'
+import { initDailySheetTable } from './models/DailySheet'
 
 import { IMAGES_DIR, cleanFileName } from './imageHandler'
 
@@ -165,6 +166,7 @@ app.whenReady().then(() => {
   setupSettingsHandlers()
   initSellerTable()
   initPurchaseTable()
+  initDailySheetTable()
   setupPurchaseHandlers()
   setupBackupHandlers()
   setupFingerprint()

@@ -39,7 +39,7 @@ const ContractHeader = ({ themeId = 'amber', settings, title }) => {
                 )}
               </div>
               <div className="min-w-0">
-                <h1 className="text-3xl font-black leading-tight">{s.companyName || 'دوکانی ئاڵتوون و زیو'}</h1>
+                <h1 className="text-3xl font-black leading-tight">{s.companyName || 'دوکانی زێر و زیو'}</h1>
                 {s.headlineOne && <p className={`text-sm font-bold ${theme.textMuted}`}>{s.headlineOne}</p>}
                 {s.address && (
                   <div className={`mt-1 inline-block px-2 py-0.5 rounded text-[13px] border ${theme.badge}`}>

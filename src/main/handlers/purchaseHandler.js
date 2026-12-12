@@ -8,6 +8,13 @@ import {
   updateSeller,
   deleteSeller
 } from '../models/Seller'
+import {
+  getDailyEntries,
+  getDailyDays,
+  addDailyEntry,
+  updateDailyEntry,
+  deleteDailyEntry
+} from '../models/DailySheet'
 
 /**
  * Wraps a handler so errors reach the renderer as a clean message
@@ -49,4 +56,11 @@ export function setupPurchaseHandlers() {
   ipcMain.handle('db:add-seller', safe((d) => addSeller(d)))
   ipcMain.handle('db:update-seller', safe((d) => updateSeller(d)))
   ipcMain.handle('db:delete-seller', safe((id) => deleteSeller(id)))
+
+  // --- DAILY SHEET ---
+  ipcMain.handle('db:daily:get', safe((day) => getDailyEntries(day)))
+  ipcMain.handle('db:daily:days', safe(() => getDailyDays()))
+  ipcMain.handle('db:daily:add', safe((e) => addDailyEntry(e)))
+  ipcMain.handle('db:daily:update', safe((e) => updateDailyEntry(e)))
+  ipcMain.handle('db:daily:delete', safe((id) => deleteDailyEntry(id)))
 }

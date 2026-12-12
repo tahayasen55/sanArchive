@@ -29,7 +29,7 @@ const columnsOf = (k) => [
   { key: 'sellerIdNumber', field: 'seller.idNumber', label: 'ژمارەی ناسنامە', default: false },
   { key: 'itemCount', label: 'ژمارەی پارچەکان', default: true },
   { key: 'itemCodes', field: 'item.code', label: 'کۆدەکان', format: (v) => <span dir="ltr" className="font-mono text-xs">{v || '-'}</span>, default: false },
-  { key: 'totalGoldWeight', field: 'item.gold', label: 'کێشی ئاڵتوون', format: (v) => <span className="text-amber-700">{fmtWeight(v)}</span>, default: true },
+  { key: 'totalGoldWeight', field: 'item.gold', label: 'کێشی زێر', format: (v) => <span className="text-amber-700">{fmtWeight(v)}</span>, default: true },
   { key: 'totalSilverWeight', field: 'item.silver', label: 'کێشی زیو', format: (v) => <span className="text-slate-600">{fmtWeight(v)}</span>, default: true },
   { key: 'totalAmount', field: 'item.total', label: 'بڕی پارە', format: (v, r) => <span className="text-green-700">{fmtMoney(v, r.currency)}</span>, default: true },
   ...(k.id === 'buy'
@@ -172,7 +172,7 @@ export default function Dashboard({ kind = 'buy', onEdit, isActive }) {
       {/* SUMMARY */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card label={`ژمارەی ${k.docs}`} value={summary.count || 0} icon={ShoppingBag} color="blue" />
-        {(show('item.gold') || summary.gold > 0) && <Card label="کۆی کێشی ئاڵتوون" value={fmtWeight(summary.gold)} icon={Gem} color="amber" />}
+        {(show('item.gold') || summary.gold > 0) && <Card label="کۆی کێشی زێر" value={fmtWeight(summary.gold)} icon={Gem} color="amber" />}
         {(show('item.silver') || summary.silver > 0) && <Card label="کۆی کێشی زیو" value={fmtWeight(summary.silver)} icon={Scale} color="slate" />}
         {show('item.total') && <Card
           label={k.id === 'sell' ? 'پارەی وەرگیراو' : 'پارەی دراو'}
@@ -205,7 +205,7 @@ export default function Dashboard({ kind = 'buy', onEdit, isActive }) {
           {show('item.gold') && show('item.silver') && <div className="flex bg-gray-100 rounded-lg p-1">
             {[
               ['', 'هەموو'],
-              ['gold', 'ئاڵتوون'],
+              ['gold', 'زێر'],
               ['silver', 'زیو']
             ].map(([id, label]) => (
               <button
@@ -441,7 +441,7 @@ function PrintableReport({ k, data, visibleCols, filters, settings }) {
   return (
     <div className="w-full" dir="rtl">
       <div className="text-center mb-4 border-b-2 border-gray-800 pb-3">
-        <h1 className="text-2xl font-black text-gray-900 mb-1">{settings?.companyName || ''} — ڕاپۆرتی {k.docs}ی ئاڵتوون و زیو</h1>
+        <h1 className="text-2xl font-black text-gray-900 mb-1">{settings?.companyName || ''} — ڕاپۆرتی {k.docs}ی زێر و زیو</h1>
         <p className="text-gray-600 font-medium text-sm">
           {filters.dateStart || filters.dateEnd ? `لە ${filters.dateStart || '...'} بۆ ${filters.dateEnd || '...'}` : 'هەموو بەروارەکان'}
           {' | '}بەرواری چاپ: {new Date().toLocaleDateString('en-GB')}
@@ -449,7 +449,7 @@ function PrintableReport({ k, data, visibleCols, filters, settings }) {
       </div>
       <div className="grid grid-flow-col auto-cols-fr gap-3 mb-4">
         <ReportBox label="کۆی ژمارە" value={data.length} />
-        {(show('item.gold') || stats.gold > 0) && <ReportBox label="کێشی ئاڵتوون" value={fmtWeight(stats.gold)} />}
+        {(show('item.gold') || stats.gold > 0) && <ReportBox label="کێشی زێر" value={fmtWeight(stats.gold)} />}
         {(show('item.silver') || stats.silver > 0) && <ReportBox label="کێشی زیو" value={fmtWeight(stats.silver)} />}
         {show('item.total') && <ReportBox label="بڕی پارە" value={[stats.iqd ? fmtMoney(stats.iqd, 'IQD') : '', stats.usd ? fmtMoney(stats.usd, 'USD') : ''].filter(Boolean).join(' + ') || '-'} />}
       </div>

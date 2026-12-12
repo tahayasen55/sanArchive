@@ -65,7 +65,7 @@ const TRANSLATIONS = {
     item: 'قطعة'
   },
   ckb: {
-    title: 'پسوولەی کڕینی ئاڵتوون و زیو',
+    title: 'پسوولەی کڕینی زێر و زیو',
     invoiceNumber: 'ژمارەی پسوولە :',
     date: 'بەروار :',
     time: 'کات :',
@@ -88,14 +88,14 @@ const TRANSLATIONS = {
     image: 'وێنە',
     type: 'جۆر',
     metal: 'کانزا',
-    gold: 'ئاڵتوون',
+    gold: 'زێر',
     silver: 'زیو',
     karat: 'عەیار',
     code: 'کۆد',
     weight: 'کێش',
     price: 'نرخ',
     total: 'بڕی پارە',
-    totalGold: 'کۆی کێشی ئاڵتوون',
+    totalGold: 'کۆی کێشی زێر',
     totalSilver: 'کۆی کێشی زیو',
     totalAmount: 'کۆی گشتی پارەی دراو',
     g: 'گم',
@@ -125,7 +125,7 @@ const SALE_WORDS = {
     sellerThumb: 'بصمة المشتري'
   },
   ckb: {
-    title: 'پسوولەی فرۆشتنی ئاڵتوون و زیو',
+    title: 'پسوولەی فرۆشتنی زێر و زیو',
     sellerTitle: 'زانیاری کڕیار',
     personPhoto: 'وێنەی کڕیار',
     itemsTitle: 'وردەکاری پارچە فرۆشراوەکان',

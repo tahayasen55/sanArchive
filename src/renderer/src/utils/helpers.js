@@ -113,10 +113,20 @@ export const getLocalDateString = (date) => {
 export const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
 export const METALS = {
-  gold: { label: 'ئاڵتوون', labelCkb: 'ئاڵتوون', color: 'amber' },
+  gold: { label: 'زێر', labelCkb: 'زێر', color: 'amber' },
   silver: { label: 'زیو', labelCkb: 'زیو', color: 'slate' }
 }
 
-// The same two purities for gold and silver
+// Purities in the buy / sell form: gold 9999 / 925, silver also has its own types (پاڵم، مەڕمەڕە، نادیر)
 export const KARATS = ['9999', '999']
-export const DEFAULT_KARAT = { gold: '9999', silver: '999' }
+export const KARATS_BY_METAL = {
+  gold: ['9999', '925'],
+  silver: ['9999', 'پاڵم', 'مەڕمەڕە', 'نادیر', '999']
+}
+export const karatsFor = (metal) => KARATS_BY_METAL[metal] || KARATS
+// Types on the daily sheet
+export const DAILY_KARATS = {
+  silver: ['9999', 'پاڵم', 'مەڕمەڕە', 'نادیر'],
+  gold: ['925', '999', 'لیرە']
+}
+export const DEFAULT_KARAT = { gold: '9999', silver: '9999' }
